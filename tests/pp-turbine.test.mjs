@@ -105,3 +105,43 @@ test('Scheme rejects inconsistent pressures',()=>{
  assert.throws(()=>ppsScheme({...ppsK1000,pRh:.5}),/pp.error.schemeReheat/);
  assert.throws(()=>ppsScheme({...ppsK300,power:0}),/pp.error.power/);
 });
+
+// Reference cases from student work of the NPP department (Odesa Polytechnic,
+// 2026, variant 2): РГР «перший ступінь ЦВТ К-1000-60/3000» and МК1 (nozzle).
+import {pptStageDesign,pptNozzleExergy} from '../src/pp-turbine.js';
+test('Stage design reproduces the K-1000-60 first HP stage (wet steam, ρ = 0.224)',()=>{
+ const r=pptStageDesign({pv:6,xv:.995,p0:5.76,p2:3.816,reaction:.224,alpha1e:14,d:1.303,n:50,G:743,phi:.978,psi:.944,mu1:.989,mu2:Math.sqrt(1-.75*.0688),
+  b1:.15,t1:.76,b2:.0254,t2:.6,shroudGap:.5,discLambda:1.3});
+ const near=(a,b,tol,msg)=>assert.ok(Math.abs(a-b)<=tol,`${msg}: ${a} vs ${b}`);
+ near(r.h0,2776.71,.02,'h0');near(r.s0,5.89022,2e-5,'s0');near(r.H0,78.632,.005,'H0');near(r.p1,4.19,.001,'p1');
+ near(r.c1t,349.34,.05,'c1t');near(r.F1,.0971,1e-4,'F1');near(r.F2,.156,6e-4,'F2');near(r.l1*1e3,98.07,.02,'l1');
+ near(r.delta1*1e3,2.40,.01,'Δ1');near(r.delta2*1e3,3.83,.01,'Δ2');near(r.l2*1e3,104.30,.02,'l2');
+ near(r.alpha1,14.2,.05,'α1');near(r.beta1,33.5,.05,'β1');near(r.w1,151.745,.01,'w1');near(r.w2t,241.47,.01,'w2t');near(r.beta2e,21.4,.05,'β2e');near(r.beta2,22.1,.05,'β2');
+ near(r.c2,86.1,.05,'c2');near(r.alpha2,94.3,.05,'α2');near(r.Lu,69.12,.01,'Lu');assert.equal(r.z1,36);assert.equal(r.z2,268);
+ near(r.mach1,.755,.001,'M1');near(r.mach2,.524,.001,'M2');
+ near(r.lossNozzle,2.66,.01,'nozzle');near(r.lossRotor,3.17,.01,'rotor');near(r.dh2,5.80,.01,'h2−h2s');near(r.lossLeaving,3.71,.01,'c2²/2');
+ near(r.extra.shroud,2.48,.01,'shroud');near(r.extra.moisture,1.90,.01,'moisture');near(r.extra.disc,.578,.002,'disc');near(r.discPower,429.3,.2,'Nдт');
+ near(r.states.s2.x,.9434,1e-4,'x2');near(r.balance,0,1e-9,'balance');
+});
+test('Diaphragm seal leakage: subcritical Stodola formula in SI units',()=>{
+ const base={pv:6,xv:.995,p0:5.76,p2:3.816,reaction:.224,alpha1e:14,d:1.303,n:50,G:743,phi:.978,psi:.944,mu1:.989,mu2:.974};
+ const r=pptStageDesign({...base,seal:{dv:.9,gap:.75,z:6,mu:.975}});
+ assert.ok(Math.abs(r.sealCritical-1.788)<.002);assert.equal(r.sealChoked,false);
+ const P0=5.76e6,P1=r.p1*1e6,expect=.975*Math.PI*.9*.00075*Math.sqrt((P0*P0-P1*P1)/(6*P0*r.inlet.v));
+ assert.ok(Math.abs(r.sealFlow-expect)<1e-9);assert.ok(Math.abs(r.extra.seal-r.H0*r.sealFlow/743)<1e-12);
+});
+test('Nozzle exergy: MK1 variant 2 (10 MPa, 593 K → 0.1 MPa, φ = 0.95, T₀ = 290.15 K)',()=>{
+ const r=pptNozzle({p0:10,T0:593,p1:.1,m:1,phi:.95,mu:1}),ex=pptNozzleExergy(r,290.15);
+ assert.ok(Math.abs(r.exit.c-1140.67)<.05,r.exit.c);assert.ok(Math.abs(r.exit.x-.75915)<1e-4);assert.ok(Math.abs(r.critical.p-5.92)<.02,r.critical.p);
+ assert.ok(Math.abs(ex.eD-54.71)<.02,ex.eD);assert.ok(Math.abs(ex.gain-650.57)<.05);assert.ok(Math.abs(ex.efficiency-.922)<.0005);
+});
+import {ppcPoolBoiling,ppcBlowdown} from '../src/pp-ccgt.js';
+test('Pool boiling: CKTI example (q = 1e5 W/m², Ts = 551 K) and Labuntsov regime',()=>{
+ const p=calculate('tx',551,0).state.p,r=ppcPoolBoiling({p,q:1e5});
+ assert.ok(Math.abs(r.alphaCkti-2.56e4)<60,r.alphaCkti);assert.equal(r.C,.0625);assert.ok(r.Re<.01);
+ assert.ok(Math.abs(r.dTCkti*r.alphaCkti-1e5)<1e-6);assert.ok(r.alphaLabuntsov>1e4&&r.alphaLabuntsov<1e5);
+});
+test('Blowdown salt balance: (1 + b)/b without carry-over',()=>{
+ const r=ppcBlowdown({D:407,share:.005,Cfw:1});assert.ok(Math.abs(r.Cbw-201)<1e-9);assert.ok(Math.abs(r.P-2.035)<1e-12);
+ const k=ppcBlowdown({D:407,share:.005,Cfw:1,K:.001});assert.ok(k.Cbw<201&&Math.abs(k.Cs-k.Cbw*.001)<1e-12);
+});
