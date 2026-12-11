@@ -21,7 +21,15 @@
 //  - Critical heat flux: Biasi L. et al., Energia Nucleare 14 (1967) 530, in the
 //    form used by RELAP5 and TRACE; Zuber N., AECU-4439 (1959) pool CHF, K = 0.131
 //    (Kutateladze–Zuber; 0.149 per Lienhard–Dhir is an option).
+//  - CHF look-up table: Groeneveld D.C. et al., Nucl. Eng. Des. 237 (2007) 1909
+//    (2006 table, 8 mm tube, linear interpolation in p, G and x) with the
+//    correction factors of Groeneveld D.C. et al., Nucl. Eng. Des. 163 (1996) 1
+//    and IAEA-TECDOC-1203 (2001): K1 = (0.008/D)^0.5 for 3–25 mm (0.57 above),
+//    K2 = min[1, (0.5 + 2δ/d)·exp(−0.5·x^(1/3))] for rod bundles,
+//    K4 = exp[(D/L)·exp(2αh)] for L/D ≥ 5 with the homogeneous void fraction αh,
+//    K5 = q_local/q_BLA for x > 0 (boiling-length-average heat flux).
 import {calculate} from './engine.js';
+import {CHL_P,CHL_G,CHL_X,CHL_TABLE} from './chf-lut-2006.js';
 
 const CH_G=9.80665;
 // Darcy factor: laminar 64/Re below Re = 2040, Colebrook–White above (as fluids'
@@ -36,6 +44,7 @@ function chDarcy(Re,eD=0){
 export const CH_VOID_METHODS=['homogeneous','zivi','smith','chisholm'];
 export const CH_FRICTION_METHODS=['homogeneous','lockhart-martinelli','friedel'];
 export const CH_BOILING_METHODS=['jens-lottes','thom'];
+export const CH_CHF_METHODS=['biasi','groeneveld'];
 
 function chFinite(name,value,positive=true){
  if(!Number.isFinite(value)||(positive&&value<=0))throw Error('ch.error.'+name);
@@ -140,6 +149,41 @@ export function chBiasi({p,G,D,x}){
  return {q:Math.max(q,0),q1:q1*1e4,q2:q2*1e4,F,H,notes};
 }
 
+// Groeneveld 2006 look-up table. Returns the 8 mm table value q0 and the
+// diameter-corrected value q = q0·K1 (W/m²). Inputs outside the table axes are
+// clamped to the nearest edge and reported in notes.
+export const CH_LUT_RANGE={p:[CHL_P[0],CHL_P.at(-1)],G:[CHL_G[0],CHL_G.at(-1)],x:[CHL_X[0],CHL_X.at(-1)],D:[.003,.025]};
+function chlBracket(axis,v){
+ if(v<=axis[0])return [0,0,0];if(v>=axis.at(-1)){const n=axis.length-1;return [n,n,0];}
+ let i=1;while(axis[i]<v)i++;return [i-1,i,(v-axis[i-1])/(axis[i]-axis[i-1])];
+}
+export function chLookupTable(p,G,x){
+ const [p0,p1,wp]=chlBracket(CHL_P,p),[g0,g1,wg]=chlBracket(CHL_G,G),[x0,x1,wx]=chlBracket(CHL_X,x);
+ const at=(i,j,k)=>CHL_TABLE[(i*CHL_G.length+j)*CHL_X.length+k];
+ let q=0;
+ for(const [i,fi] of [[p0,1-wp],[p1,wp]])for(const [j,fj] of [[g0,1-wg],[g1,wg]])for(const [k,fk] of [[x0,1-wx],[x1,wx]]){const w=fi*fj*fk;if(w>0)q+=w*at(i,j,k);}
+ return q*1e3;
+}
+export function chGroeneveldK1(D){return Math.sqrt(.008/Math.min(Math.max(D,CH_LUT_RANGE.D[0]),CH_LUT_RANGE.D[1]));}
+// Rod-bundle factor; δ = pitch − rod diameter. Subcooled qualities use x = 0.
+export function chGroeneveldK2(x,rodD,pitch){
+ if(!(rodD>0))return 1;chFinite('pitch',pitch);if(!(pitch>rodD))throw Error('ch.error.pitch');
+ return Math.min(1,(.5+2*(pitch-rodD)/rodD)*Math.exp(-.5*Math.cbrt(Math.min(Math.max(x,0),1))));
+}
+export function chHomogeneousVoid(x,sat){const c=Math.min(Math.max(x,0),1);return c*sat.rhol/(c*sat.rhol+(1-c)*sat.rhog);}
+export function chGroeneveldK4(D,L,x,sat){return L/D<5?1:Math.exp(D/L*Math.exp(2*chHomogeneousVoid(x,sat)));}
+export function chGroeneveld({p,G,D,x,sat=null,L=null,rodD=0,pitch=0,K5=1}){
+ chFinite('pressure',p);chFinite('massFlux',G,false);chFinite('diameter',D);if(!Number.isFinite(x))throw Error('ch.error.quality');
+ const q0=chLookupTable(p,G,x),K1=chGroeneveldK1(D),K2=chGroeneveldK2(x,rodD,pitch);
+ const K4=L!=null&&sat?chGroeneveldK4(D,L,x,sat):1;
+ const notes=[];
+ if(p<CH_LUT_RANGE.p[0]||p>CH_LUT_RANGE.p[1])notes.push('ch.note.lutPressure');
+ if(G>CH_LUT_RANGE.G[1])notes.push('ch.note.lutMassFlux');
+ if(x<CH_LUT_RANGE.x[0]||x>CH_LUT_RANGE.x[1])notes.push('ch.note.lutQuality');
+ if(D<CH_LUT_RANGE.D[0]||D>CH_LUT_RANGE.D[1])notes.push('ch.note.lutDiameter');
+ return {q:q0*K1*K2*K4*K5,q0,K1,K2,K4,K5,notes};
+}
+
 // Pool-boiling CHF on a large horizontal surface, W/m².
 export function chZuber(sat,K=.131){return K*sat.hfg*Math.sqrt(sat.rhog)*(CH_G*sat.sigma*(sat.rhol-sat.rhog))**.25;}
 
@@ -155,7 +199,8 @@ export function chHeatFluxShape(shape,L,Le){
 // March along a uniformly cooled round channel. Inputs: p (MPa), Tin (K), G,
 // D, L, qAvg (W/m², average over the heated length), shape, Le, nodes, methods.
 export function chChannel(o){
- const {p,Tin,G,D,L,qAvg,shape='cosine',Le=L,nodes=40,roughness=0,voidMethod='homogeneous',frictionMethod='friedel',boilingMethod='jens-lottes',inclination=90}=o;
+ const {p,Tin,G,D,L,qAvg,shape='cosine',Le=L,nodes=40,roughness=0,voidMethod='homogeneous',frictionMethod='friedel',boilingMethod='jens-lottes',inclination=90,chfMethod='biasi',rodD=0,pitch=0}=o;
+ if(!CH_CHF_METHODS.includes(chfMethod))throw Error('ch.error.method');
  for(const [k,v] of [['massFlux',G],['diameter',D],['length',L],['heatFlux',qAvg],['temperature',Tin]])chFinite(k,v);
  const N=Math.max(4,Math.min(400,Math.round(nodes)));
  const sat=chSaturation(p),inlet=calculate('pt',p,Tin).state;
@@ -163,12 +208,22 @@ export function chChannel(o){
  const shapeFn=chHeatFluxShape(shape,L,Le),qMax=qAvg*shapeFn.peaking,area=Math.PI*D*D/4,perimeter=Math.PI*D;
  const q=z=>shape==='uniform'?qAvg:qMax*shapeFn.f(z);
  const hin=inlet.h*1e3,sinA=Math.sin(inclination*Math.PI/180),out=[];
- let h=hin,dpFric=0,dpGrav=0,prev=null,minDNBR=Infinity,zMin=null,zSat=null,zBoil=null;
+ let h=hin,dpFric=0,dpGrav=0,prev=null,minDNBR=Infinity,zMin=null,zSat=null,zBoil=null,qBoilInt=0,boilLen=0,xePrev=null;
+ const chfNotes=new Set();
+ const chfAt=(z,xe,qz)=>{
+  if(chfMethod==='biasi'){const b=chBiasi({p,G,D,x:xe});return {q:b.q,notes:b.notes};}
+  const K5=xe>0&&boilLen>0&&qBoilInt>0?qz/(qBoilInt/boilLen):1;
+  const r=chGroeneveld({p,G,D,x:xe,sat,L:z,rodD,pitch,K5:K5>0?K5:1});return {q:r.q,notes:r.notes,K:r};
+ };
  const dz=L/N;
  for(let i=0;i<=N;i++){
   const z=i*dz;
   if(i>0){const zm=z-dz/2;h+=q(zm)*perimeter*dz/(G*area);}
-  const xe=(h-sat.hl)/sat.hfg,x=Math.min(Math.max(xe,0),1),qz=q(z);
+  const xe=(h-sat.hl)/sat.hfg;
+  // Boiling-length average heat flux for K5: integrate q from the x = 0 point.
+  if(i>0&&xe>0){const f=xePrev<0?xe/(xe-xePrev):1,seg=f*dz;qBoilInt+=(q(z)+q(z-seg))/2*seg;boilLen+=seg;}
+  xePrev=xe;
+  const x=Math.min(Math.max(xe,0),1),qz=q(z);
   let Tb,Tw,regime,rhoLiquid=null;
   if(xe<0){
    Tb=calculate('ph',p,h/1e3).state.T;
@@ -182,18 +237,19 @@ export function chChannel(o){
   }
   const alpha=chVoidFraction(voidMethod,x,sat),dens=rhoLiquid?{mixture:rhoLiquid,momentum:rhoLiquid}:chDensities(alpha,x,sat);
   const fric=chFrictionGradient(frictionMethod,{G,x:Math.min(Math.max(x,0),.999999),D,roughness,sat}).gradient;
-  const chf=chBiasi({p,G,D,x:xe}),dnbr=qz>0?chf.q/qz:Infinity;
+  const chf=chfAt(z,xe,qz),dnbr=qz>0&&chf.q>0?chf.q/qz:qz>0?0:Infinity;
+  if(i===0||i===N)for(const k of chf.notes)if(k!=='ch.note.biasiSubcooled')chfNotes.add(k);
   if(dnbr<minDNBR){minDNBR=dnbr;zMin=z;}
   if(prev){dpFric+=(prev.fric+fric)/2*dz;dpGrav+=(prev.rho+dens.mixture)/2*CH_G*sinA*dz;}
   prev={fric,rho:dens.mixture};
-  out.push({z,q:qz,h:h/1e3,xe,x,alpha,Tb,Tw,regime,qchf:chf.q,dnbr,rho:dens.mixture,rhoMomentum:dens.momentum,fric});
+  out.push({z,q:qz,h:h/1e3,xe,x,alpha,Tb,Tw,regime,qchf:chf.q,dnbr,K:chf.K??null,rho:dens.mixture,rhoMomentum:dens.momentum,fric});
  }
  const first=out[0],last=out.at(-1);
  const dpAcc=G*G*(1/last.rhoMomentum-1/first.rhoMomentum);
- const notes=[...new Set(out.flatMap((n,i)=>i===0||i===out.length-1?chBiasi({p,G,D,x:n.xe}).notes.filter(k=>k!=='ch.note.biasiSubcooled'):[]))];
- if(out.some(n=>n.xe<0))notes.push('ch.note.biasiSubcooled');
+ const notes=[...chfNotes];
+ if(chfMethod==='biasi'&&out.some(n=>n.xe<0))notes.push('ch.note.biasiSubcooled');
  if(last.xe>=1)notes.push('ch.note.dryout');
  return {sat,nodes:out,peaking:shapeFn.peaking,qMax,power:qAvg*perimeter*L,massFlow:G*area,
-  Tout:last.Tb,hout:last.h,xOut:last.xe,minDNBR,zMin,zSat,zBoil,maxTw:Math.max(...out.map(n=>n.Tw??-Infinity)),
+  Tout:last.Tb,hout:last.h,xOut:last.xe,minDNBR,chfMethod,zMin,zSat,zBoil,maxTw:Math.max(...out.map(n=>n.Tw??-Infinity)),
   dpFric,dpAcc,dpGrav,dpTotal:dpFric+dpAcc+dpGrav,notes};
 }
