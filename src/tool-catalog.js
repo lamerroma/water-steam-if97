@@ -99,7 +99,7 @@ export const TOOL_CATALOG={
   },
   "steam-system": {
     "status": "provisional",
-    "aliases": "пара паропровід конденсат конденсатовідвідник клапан kv cv діафрагма сопло витікання сепаратор сухість повітря котел ккд вартість пари окупність steam pipe sizing condensate trap valve orifice leak separator dryness boiler efficiency cost payback tlv",
+    "aliases": "пара паропровід конденсат конденсатовідвідник клапан kv cv діафрагма сопло витікання сепаратор сухість повітря котел ккд вартість пари окупність steam pipe sizing condensate trap valve orifice leak separator dryness boiler efficiency cost payback tlv запобіжний клапан пароохолоджувач впорскування нагрів острою парою safety relief valve api 520 api 526 desuperheater spray steam injection",
     "legacy": null
   },
   "power-plant": {
@@ -109,7 +109,7 @@ export const TOOL_CATALOG={
   },
   "channel": {
     "status": "provisional",
-    "aliases": "двофазний потік паровміст об'ємний паровміст втрати тиску локхарт мартінеллі фрідель кипіння чен том єнс лоттес криза теплообміну ктп dnbr запас реактор твел канал парогенератор two-phase void fraction pressure drop lockhart martinelli friedel boiling chen thom jens lottes critical heat flux chf biasi zuber reactor channel",
+    "aliases": "двофазний потік паровміст об'ємний паровміст втрати тиску локхарт мартінеллі фрідель кипіння чен том єнс лоттес криза теплообміну ктп dnbr запас реактор твел канал парогенератор two-phase void fraction pressure drop lockhart martinelli friedel boiling chen thom jens lottes critical heat flux chf biasi zuber reactor channel гронефельд groeneveld look-up table lut пучок bundle ввер vver",
     "legacy": null
   },
   "exchanger": {

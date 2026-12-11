@@ -1,6 +1,6 @@
 import {PIPE_SCHEDULES,RECOMMENDED_VELOCITY,KV_TO_CV,pipeFluid,sizePipe,pipePressureDrop,condensateReturn,valve,orificeFlow,orificeDischarge} from './steam-system.js';
 import {parseNumber} from './units.js';
-import {condensateLoad,separatorDryness,airInSteam,steamCost,boilerEfficiency,condensateRecovery} from './steam-plant.js';
+import {condensateLoad,separatorDryness,airInSteam,steamCost,boilerEfficiency,condensateRecovery,desuperheater,steamInjection,safetyValve} from './steam-plant.js';
 // Steam-system calculator panel: one selector of engineering calculations in the
 // style of steam-system calculators, each with its inputs, formula and results.
 // Base units: pressure MPa (abs), temperature °C, mass flow kg/h, diameters mm,
@@ -25,7 +25,8 @@ export const STEAM_SYS_FIELDS={
  airFlow:['airFlow','м³/год',5000],heat:['heat','кВт',100],safety:['safety','',1.2],
  x:['x','',.95],efficiency:['efficiency','%',90],airFraction:['airFraction','%',5],
  feedT:['feedT','°C',80],boilerEta:['boilerEta','%',85],fuelPrice:['fuelPrice','/од.',.4],lhv:['lhv','МДж/од.',35],waterCost:['waterCost','/т',2],
- fuelFlow:['fuelFlow','од./год',300],blowdown:['blowdown','%',3],condT:['condT','°C',90],makeupT:['makeupT','°C',15],hours:['hours','год/рік',8000],investment:['investment','',10000]
+ fuelFlow:['fuelFlow','од./год',300],blowdown:['blowdown','%',3],condT:['condT','°C',90],makeupT:['makeupT','°C',15],hours:['hours','год/рік',8000],investment:['investment','',10000],
+ tOut:['tOut','°C',200],waterT:['waterT','°C',30],pWater:['pWater','МПа',.101325],kd:['kd','',.975],kb:['kb','',1],kc:['kc','',1]
 };
 function steamSysFluid(v){
  const kind=v.fluid,p=v.p;
@@ -57,6 +58,10 @@ export const STEAM_SYS_CALCS={
   if(v.fluid==='water')throw Error(uiTranslator.t('steam.error.dischargeWater'));
   const f=steamSysFluid(v),r=orificeDischarge({fluid:f,d:v.hole/1000,p2:v.p2,C:v.C});
   return {rows:[...steamSysFluidRows(f),['steam.r.criticalRatio',r.criticalRatio,''],['steam.r.pressureRatio',r.pressureRatio,''],['steam.r.choked',r.choked?'steam.yes':'steam.no',''],['steam.r.massFlow',r.massFlow*3600,'кг/год'],['steam.r.annual',r.massFlow*3600*8760/1000,'т/рік']],notes:r.notes};}},
+ 'safety-valve':{group:'valves',fields:['fluid','p','t','flow','p2','kd','kb','kc'],steamOnly:true,run:v=>{
+  const r=safetyValve({p:v.p,T:v.fluid==='steam-sh'?v.t+STEAM_SYS_K:null,massFlow:v.flow/3600,p2:v.p2,Kd:v.kd,Kb:v.kb,Kc:v.kc});
+  return {rows:[['steam.r.temperature',r.inlet.T-STEAM_SYS_K,'°C'],['steam.r.criticalRatio',r.critical.ratio,''],['steam.r.choked',r.choked?'steam.yes':'steam.no',''],['steam.r.massFlux',r.flux,'кг/(м²·с)'],
+   ['steam.r.reliefArea',r.area,'мм²'],['steam.r.reliefDiameter',r.diameter,'мм'],...(r.napier!=null?[['steam.r.Kn',r.Kn,''],['steam.r.napierArea',r.napier,'мм²']]:[]),['steam.r.api526',r.orifice?r.orifice[0]+' ('+Math.round(r.orifice[1])+' мм²)':'—','']],notes:r.notes};}},
  'condensate-load':{group:'condensate',fields:['p','loadKind','massPerMetre','length','t0','time','outerD','tamb','insulation','insulationK','surfaceH','mass','cp','t1','t2','liquidFlow','airFlow','heat','safety'],
   visible:v=>({warmup:['massPerMetre','length','t0','time'],'pipe-loss':['outerD','length','tamb','insulation','insulationK','surfaceH'],tank:['mass','cp','t1','t2','time'],exchanger:['liquidFlow','cp','t1','t2'],'air-heater':['airFlow','t1','t2'],duty:['heat']}[v.loadKind]),
   run:v=>{
@@ -71,6 +76,12 @@ export const STEAM_SYS_CALCS={
  'air-in-steam':{group:'condensate',fields:['p','airFraction'],run:v=>{
   const r=airInSteam({p:v.p,airFraction:v.airFraction/100});
   return {rows:[['steam.r.partialPressure',r.steamPartialPressure,'МПа'],['steam.r.Tpure',r.Tpure-STEAM_SYS_K,'°C'],['steam.r.Tmix',r.Tmix-STEAM_SYS_K,'°C'],['steam.r.temperatureDrop',r.temperatureDrop,'K'],['steam.r.massFractionAir',r.massFractionAir*100,'%']],notes:[]};}},
+ 'desuperheater':{group:'mixing',fields:['p','t','flow','tOut','waterT'],run:v=>{
+  const r=desuperheater({p:v.p,T:v.t+STEAM_SYS_K,massFlow:v.flow/3600,T2:v.tOut+STEAM_SYS_K,Tw:v.waterT+STEAM_SYS_K});
+  return {rows:[['steam.r.Tsat',r.Tsat-STEAM_SYS_K,'°C'],['steam.r.h1',r.steam.h,'кДж/кг'],['steam.r.h2',r.outlet.h,'кДж/кг'],['steam.r.hWater',r.water.h,'кДж/кг'],['steam.r.spray',r.spray*3600,'кг/год'],['steam.r.sprayRatio',r.ratio*100,'%'],['steam.r.mixedSteam',r.outFlow*3600,'кг/год'],['steam.r.superheat',r.superheat,'K'],['steam.r.heat',r.heat,'кВт']],notes:[]};}},
+ 'injection':{group:'mixing',fields:['fluid','p','t','liquidFlow','t1','t2','pWater'],steamOnly:true,run:v=>{
+  const r=steamInjection({p:v.p,T:v.fluid==='steam-sh'?v.t+STEAM_SYS_K:null,waterFlow:v.liquidFlow/3600,T1:v.t1+STEAM_SYS_K,T2:v.t2+STEAM_SYS_K,pw:v.pWater});
+  return {rows:[['steam.r.h1',r.steam.h,'кДж/кг'],['steam.r.TsatWater',r.TsatWater-STEAM_SYS_K,'°C'],['steam.r.heat',r.heat,'кВт'],['steam.r.steamFlow',r.steamFlow*3600,'кг/год'],['steam.r.steamRatio',r.ratio*100,'%'],['steam.r.mixedWater',r.outFlow*3600,'кг/год']],notes:r.notes};}},
  'steam-cost':{group:'costs',fields:['fluid','p','t','feedT','boilerEta','fuelPrice','lhv','waterCost'],steamOnly:true,run:v=>{
   const r=steamCost({p:v.p,T:v.fluid==='steam-sh'?v.t+STEAM_SYS_K:null,feedT:v.feedT+STEAM_SYS_K,efficiency:v.boilerEta/100,fuelPrice:v.fuelPrice,lhv:v.lhv*1000,waterCost:v.waterCost});
   return {rows:[['steam.r.dh',r.dh,'кДж/кг'],['steam.r.fuelPerTonne',r.fuelPerTonne,'од./т'],['steam.r.fuelCost',r.fuelCostPerTonne,'/т'],['steam.r.costPerTonne',r.costPerTonne,'/т'],['steam.r.energyCost',r.energyCostPerGJ,'/ГДж']],notes:[]};}},
@@ -81,7 +92,7 @@ export const STEAM_SYS_CALCS={
   const r=condensateRecovery({p:v.p,condensateFlow:v.flow/3600,condensateT:v.condT+STEAM_SYS_K,makeupT:v.makeupT+STEAM_SYS_K,efficiency:v.boilerEta/100,fuelPrice:v.fuelPrice,lhv:v.lhv*1000,waterCost:v.waterCost,hours:v.hours,investment:v.investment});
   return {rows:[['steam.r.tonnes',r.tonnesPerYear,'т/рік'],['steam.r.heatYear',r.heatPerYear/1e6,'ГДж/рік'],['steam.r.fuelYear',r.fuelPerYear,'од./рік'],['steam.r.fuelSaving',r.fuelSaving,'/рік'],['steam.r.waterSaving',r.waterSaving,'/рік'],['steam.r.annualSaving',r.annualSaving,'/рік'],['steam.r.payback',r.paybackYears,'steam.unit.years']],notes:[]};}}
 };
-export const STEAM_SYS_GROUPS=['pipes','valves','condensate','costs'];
+export const STEAM_SYS_GROUPS=['pipes','valves','condensate','mixing','costs'];
 let steamSysResult=null;
 function steamSysFieldHTML(key){
  const [id,unit,def,opts]=STEAM_SYS_FIELDS[key],label=escapeHTML(uiTranslator.t('steam.f.'+id))+(unit?', '+escapeHTML(unit.startsWith('steam.')?uiTranslator.t(unit):unit):'');
@@ -128,7 +139,7 @@ function showSteamSystem(){
  form.onsubmit=e=>{e.preventDefault();invalidate();const calc=$('steam-calc').value;
   try{const values=steamSysValues(calc,raw()),visible=steamSysVisible(calc,values);for(const k of visible){const [, , ,opts]=STEAM_SYS_FIELDS[k];if(!opts&&!Number.isFinite(values[k]))throw Error(uiTranslator.t('steam.error.number',{field:uiTranslator.t('steam.f.'+STEAM_SYS_FIELDS[k][0])}));}
    const r=steamSysRun(calc,values);steamSysResult={calc,values,...r};
-   const rows=r.rows.map(([k,v,u])=>`<tr><td>${t(k)}</td><td>${escapeHTML(steamSysFormat(v))}</td><td>${escapeHTML(u.startsWith('steam.')?uiTranslator.t(u):u)}</td></tr>`).join('');
+   const rows=r.rows.map(([k,v,u])=>`<tr${u==='K'?' data-difference="true"':''}><td>${t(k)}</td><td>${escapeHTML(steamSysFormat(v))}</td><td>${escapeHTML(u.startsWith('steam.')?uiTranslator.t(u):u)}</td></tr>`).join('');
    $('steam-results').innerHTML=`<table class="sat-table"><thead><tr><th>${t('steam.r.name')}</th><th>${t('steam.r.value')}</th><th>${t('steam.r.unit')}</th></tr></thead><tbody>${rows}</tbody></table>${notes(r.notes.map(escapeHTML))}`;
    $('steam-copy').disabled=false;panelCalculated(form);
   }catch(err){$('steam-error').textContent=err.message;$('steam-error').hidden=false;}

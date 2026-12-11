@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {initialize,calculate} from '../src/engine.js';
-import {steamHeat,condensateLoad,separatorDryness,airInSteam,steamCost,boilerEfficiency,condensateRecovery} from '../src/steam-plant.js';
+import {steamHeat,condensateLoad,separatorDryness,airInSteam,steamCost,boilerEfficiency,condensateRecovery,desuperheater,steamInjection,safetyValve,SP_API526} from '../src/steam-plant.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const rel=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t*Math.max(1,Math.abs(b)),`${a} vs ${b}`);
 const sat=(p,x)=>calculate('px',p,x).state;
@@ -51,4 +51,32 @@ test('steam cost, boiler efficiency and condensate recovery are mutually consist
  assert.throws(()=>boilerEfficiency({p:1,feedT:353.15,steamFlow:1,fuelFlow:.001,lhv:35000}));
  const r=condensateRecovery({p:1,condensateFlow:1,condensateT:363.15,makeupT:288.15,efficiency:.85,fuelPrice:.4,lhv:35000,waterCost:2,hours:8000,investment:10000});
  rel(r.tonnesPerYear,28800);rel(r.annualSaving,r.fuelSaving+r.waterSaving);rel(r.paybackYears,10000/r.annualSaving);
+});
+
+test('desuperheater: mixing balance closes and the outlet stays superheated',()=>{
+ const r=desuperheater({p:1,T:573.15,massFlow:1,T2:473.15,Tw:303.15});
+ rel(r.steam.h*1+r.spray*r.water.h,r.outFlow*r.outlet.h,1e-12);assert.ok(r.spray>.08&&r.spray<.085);rel(r.superheat,473.15-r.Tsat,1e-12);
+ assert.throws(()=>desuperheater({p:1,T:573.15,massFlow:1,T2:450,Tw:303.15}),/насичення/);
+ assert.throws(()=>desuperheater({p:1,T:450,massFlow:1,T2:460,Tw:303.15}),/перегрітою/);
+});
+test('direct steam injection: steam condenses fully in the water',()=>{
+ const r=steamInjection({p:.5,waterFlow:1,T1:283.15,T2:333.15,pw:.101325});
+ rel(r.steamFlow*r.steam.h+r.w1.h,r.outFlow*r.w2.h,1e-12);rel(r.heat,r.w2.h-r.w1.h,1e-12);assert.deepEqual(r.notes,[]);
+ assert.ok(steamInjection({p:.5,T:523.15,waterFlow:1,T1:283.15,T2:333.15,pw:.101325}).steamFlow<r.steamFlow,'superheated steam needs less flow');
+ assert.throws(()=>steamInjection({p:.5,waterFlow:1,T1:283.15,T2:380,pw:.101325}),/насичення/);
+ assert.equal(steamInjection({p:.2,waterFlow:1,T1:283.15,T2:333.15,pw:.3}).notes.length,1);
+});
+test('safety valve: IF97 nozzle integration agrees with the API 520 Napier equation',()=>{
+ // 1 in² at 100 psia passes 5150 lb/h by Napier (51.5·A·P): 2336 kg/h through 645.16 mm² at 689.48 kPa.
+ for(const p of [.68948,1,5,12,18]){
+  const r=safetyValve({p,massFlow:2336/3600,p2:.101325});assert.ok(r.choked);
+  assert.ok(Math.abs(r.area/r.napier-1)<.035,`${p}: ${r.area} vs ${r.napier}`);
+  assert.ok(r.critical.ratio>.57&&r.critical.ratio<.62);
+ }
+ rel(safetyValve({p:.68948,massFlow:2336/3600,p2:.101325}).napier,190.5*2336/(689.48*.975),1e-12);
+ rel(safetyValve({p:12,massFlow:1,p2:.1}).Kn,(.02764*12000-1000)/(.03324*12000-1061),1e-12);assert.equal(safetyValve({p:10,massFlow:1,p2:.1}).Kn,1);
+ const r=safetyValve({p:1,massFlow:2336/3600,p2:.101325});assert.equal(r.orifice[0],'H');assert.ok(SP_API526.every(([,A],i)=>i===0||A>SP_API526[i-1][1]));
+ const sub=safetyValve({p:1,massFlow:2336/3600,p2:.8});assert.ok(!sub.choked&&sub.area>r.area);
+ const sh=safetyValve({p:1,T:573.15,massFlow:1,p2:.101325});assert.equal(sh.napier,null);assert.ok(sh.notes.some(n=>/Ksh/.test(n)));
+ assert.throws(()=>safetyValve({p:1,massFlow:1,p2:1.2}),/Протитиск/);assert.throws(()=>safetyValve({p:1,massFlow:1,p2:.1,Kd:1.2}),/Kd/);
 });
