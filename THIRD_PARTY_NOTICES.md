@@ -101,6 +101,10 @@ The eight-species decimal parameters in `src/gas-bsw2003-data.js` and `docs/stea
 Modelica Association and contributors, BSD-3-Clause; notice `vendor/MODELICA-LICENSE` is embedded in the HTML distributions. Coefficient reference: Modelica/Media/Air/ReferenceMoistAir.mo at commit `64d9bd4a625cc6f28c18c0398bbf4082ef460625`, https://github.com/modelica/ModelicaStandardLibrary/blob/64d9bd4a625cc6f28c18c0398bbf4082ef460625/Modelica/Media/Air/ReferenceMoistAir.mo. `src/gas-dissociation.js` independently implements the empirical caloric equations; Modelica runtime and its helper derivatives are not embedded. The CO/CO2 branch is derived from mass action with separately attributed empirical constants. This experimental extension is not verified as identical to Steam97Web. Source/version limitations: docs/steam97-p04. Cantera 3.2.0 / GRI30 is used separately for equilibrium diagnostics only; no new runtime dependency.
 
 
+## 2006 CHF look-up table (Groeneveld et al.)
+
+Дані таблиці КТП у `src/chf-lut-2006.js` — фактичні табличні дані зі статті Groeneveld D.C., Shan J.Q., Vasić A.Z., Leung L.K.H., Durmayaz A., Yang J., Cheng S.C., Tanase A., «The 2006 CHF look-up table», *Nuclear Engineering and Design* 237 (2007) 1909–1922, doi:10.1016/j.nucengdes.2007.02.014. Електронну форму (24 × 21 × 23 значення, кВт/м²) транскрибовано з файлу `simulators/SubchannelLaboratory/2006LUTdata.txt` репозиторію https://github.com/open-nuclear-suite/OpenNuclearSuite (MIT License, Copyright (c) 2026 maxisnote20). Ліцензія MIT дозволяє використання, зміну й поширення за умови збереження цього повідомлення про авторські права й дозволу. 15 надрукованих у статті площин тиску звірено з `chfTables` GeN-Foam (EPFL, GPL-3.0, https://gitlab.com/foam-for-nuclear/GeN-Foam, коміт 652b3da) лише як інструментом перевірки; код і файли GeN-Foam до продукту не входять. Алгоритм інтерполяції та поправок написано незалежно.
+
 ## Додатковий Python-пакет ht / fluids (1.38.0)
 
 Пакети включено без модифікації upstream-коду. Версії, URL походження,
