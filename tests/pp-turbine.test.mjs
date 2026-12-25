@@ -105,3 +105,21 @@ test('Scheme rejects inconsistent pressures',()=>{
  assert.throws(()=>ppsScheme({...ppsK1000,pRh:.5}),/pp.error.schemeReheat/);
  assert.throws(()=>ppsScheme({...ppsK300,power:0}),/pp.error.power/);
 });
+
+// Reference case: МК1, variant 2 (NPP department, Odesa Polytechnic, 2026).
+import {pptNozzleExergy} from '../src/pp-turbine.js';
+test('Nozzle exergy: MK1 variant 2 (10 MPa, 593 K → 0.1 MPa, φ = 0.95, T₀ = 290.15 K)',()=>{
+ const r=pptNozzle({p0:10,T0:593,p1:.1,m:1,phi:.95,mu:1}),ex=pptNozzleExergy(r,290.15);
+ assert.ok(Math.abs(r.exit.c-1140.67)<.05,r.exit.c);assert.ok(Math.abs(r.exit.x-.75915)<1e-4);assert.ok(Math.abs(r.critical.p-5.92)<.02,r.critical.p);
+ assert.ok(Math.abs(ex.eD-54.71)<.02,ex.eD);assert.ok(Math.abs(ex.gain-650.57)<.05);assert.ok(Math.abs(ex.efficiency-.922)<.0005);
+});
+import {ppcPoolBoiling,ppcBlowdown} from '../src/pp-ccgt.js';
+test('Pool boiling: CKTI example (q = 1e5 W/m², Ts = 551 K) and Labuntsov regime',()=>{
+ const p=calculate('tx',551,0).state.p,r=ppcPoolBoiling({p,q:1e5});
+ assert.ok(Math.abs(r.alphaCkti-2.56e4)<60,r.alphaCkti);assert.equal(r.C,.0625);assert.ok(r.Re<.01);
+ assert.ok(Math.abs(r.dTCkti*r.alphaCkti-1e5)<1e-6);assert.ok(r.alphaLabuntsov>1e4&&r.alphaLabuntsov<1e5);
+});
+test('Blowdown salt balance: (1 + b)/b without carry-over',()=>{
+ const r=ppcBlowdown({D:407,share:.005,Cfw:1});assert.ok(Math.abs(r.Cbw-201)<1e-9);assert.ok(Math.abs(r.P-2.035)<1e-12);
+ const k=ppcBlowdown({D:407,share:.005,Cfw:1,K:.001});assert.ok(k.Cbw<201&&Math.abs(k.Cs-k.Cbw*.001)<1e-12);
+});

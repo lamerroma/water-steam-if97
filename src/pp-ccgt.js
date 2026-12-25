@@ -72,3 +72,25 @@ export function ppcSteamGenerator({p1=15.7,T1in=593.15,T1out=563.15,primaryFlow=
  const primary=[[0,T1out],[Qeco,Tp],[Q,T1in]],secondary=[[0,Tfw],[Qeco,Ts],[Q,Ts]];
  return {Q,D,Gfw,Ts,Tp,dHot,dPinch,dCold,Qeco,Qev,lmEco,lmEv,UA,area:U>0?UA/U:null,lmtd:Q/UA,primary,secondary,notes:[]};
 }
+
+// Nucleate pool boiling on the outer surface of steam-generator tubes.
+// Labuntsov D.A. (1972): Nu = C·Re*^n·Pr^(1/3), l* = cp′ρ′σTs/(rρ″)², w* = q/(rρ″);
+// C = 0.0625, n = 0.5 for Re* ≤ 0.01, C = 0.125, n = 0.65 otherwise.
+// ЦКТІ (CKTI) for p < 20 MPa: α = 10.45·q^0.7/(3.3 − 0.0113(Ts − 373)), q in W/m².
+// Source: lecture notes «Теплообмінне обладнання АЕС», lecture 3; Рассохин Н.Г.
+// «Парогенераторные установки АЭС», 1987.
+export function ppcPoolBoiling({p,q}){
+ if(!(p>0&&p<22.064))throw Error('pp.error.supercritical');if(!(q>0))throw Error('pp.error.heatFlux');
+ const l=calculate('px',p,0).state,g=calculate('px',p,1).state,Ts=l.T,r=(g.h-l.h)*1e3,cp=l.cp*1e3,nu=l.mu/l.rho,Pr=l.mu*cp/l.lambda;
+ const lStar=cp*l.rho*l.sigma*Ts/(r*g.rho)**2,wStar=q/(r*g.rho),Re=wStar*lStar/nu,[C,n]=Re<=.01?[.0625,.5]:[.125,.65];
+ const Nu=C*Re**n*Pr**(1/3),aL=Nu*l.lambda/lStar,aC=10.45*q**.7/(3.3-.0113*(Ts-373));
+ return {Ts,r,sigma:l.sigma,rhol:l.rho,rhog:g.rho,Pr,lStar,wStar,Re,C,n,Nu,alphaLabuntsov:aL,alphaCkti:aC,dTLabuntsov:q/aL,dTCkti:q/aC,notes:p>=20?['pp.note.cktiRange']:[]};
+}
+// Salt balance of a steam generator with continuous blowdown: feed water
+// D + P with concentration Cfw, steam D carries K·Cbw, blowdown P at Cbw.
+// Cbw = (D + P)·Cfw/(P + K·D); with K = 0 the ratio is (1 + b)/b, b = P/D.
+export function ppcBlowdown({D,share,Cfw,K=0}){
+ if(!(D>0))throw Error('pp.error.massFlow');if(!(share>0))throw Error('pp.error.blowdown');if(!(Cfw>=0)||!(K>=0&&K<1))throw Error('pp.error.coefficient');
+ const P=D*share,Cbw=(D+P)*Cfw/(P+K*D),Cs=K*Cbw;
+ return {P,Gfw:D+P,Cbw,Cs,ratio:Cfw>0?Cbw/Cfw:(1+share)/(share+K),ideal:(1+share)/share};
+}

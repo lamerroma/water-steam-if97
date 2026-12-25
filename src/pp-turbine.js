@@ -39,9 +39,17 @@ export function pptNozzle({p0,T0,c0=0,p1,m,phi=.97,mu=.97}){
  const exitT=flux(p1),c1=phi*exitT.c,h1=s0.h-c1*c1/2000,st1=pptState('ph',p1,h1);
  const throatArea=converging?m/(mu*st1.rho*c1):m/(mu*crit.G),exitArea=m/(mu*st1.rho*c1);
  const notes=[];if(!converging)notes.push('pp.note.laval');if(st1.x!=null&&st1.x<1)notes.push('pp.note.equilibrium');
- return {stagnation:s0,critical:{p:crit.p,T:crit.st.T,c:crit.c,G:crit.G,x:crit.st.x,ratio},exit:{p:p1,c:c1,cIdeal:exitT.c,h:h1,T:st1.T,x:st1.x,rho:st1.rho,w:st1.w},
+ return {stagnation:s0,critical:{p:crit.p,T:crit.st.T,c:crit.c,G:crit.G,x:crit.st.x,ratio},exit:{p:p1,c:c1,cIdeal:exitT.c,h:h1,s:st1.s,T:st1.T,x:st1.x,rho:st1.rho,w:st1.w},
   converging,throatArea,exitArea,areaRatio:exitArea/throatArea,throatDiameter:Math.sqrt(4*throatArea/Math.PI),exitDiameter:Math.sqrt(4*exitArea/Math.PI),
   mach:st1.w?c1/st1.w:null,loss:(exitT.c**2-c1*c1)/2000,notes};
+}
+
+// Exergy balance of a nozzle against the environment temperature Tenv (K):
+// destruction e_D = Tenv·(s1 − s0) (Gouy–Stodola), useful effect = kinetic
+// exergy gain (c1² − c0²)/2, efficiency = gain/(gain + e_D).
+export function pptNozzleExergy(r,Tenv,c0=0){
+ pptPositive('temperature',Tenv);const eD=Tenv*(r.exit.s-r.stagnation.s),gain=(r.exit.c**2-c0*c0)/2000;
+ return {eD,gain,staticDrop:gain+eD,efficiency:gain/(gain+eD)};
 }
 
 // Axial stage at the mean diameter. Reaction rho is the isentropic rotor share of

@@ -1,5 +1,5 @@
-import {pptNozzle,pptStage,pptStageSweep,pptBaumann} from './pp-turbine.js';
-import {ppcHrsg,ppcCombined,ppcSteamGenerator} from './pp-ccgt.js';
+import {pptNozzle,pptNozzleExergy,pptStage,pptStageSweep,pptBaumann} from './pp-turbine.js';
+import {ppcHrsg,ppcCombined,ppcSteamGenerator,ppcPoolBoiling,ppcBlowdown} from './pp-ccgt.js';
 import {ppdHeatingGraph,ppdChpTurbine} from './pp-chp.js';
 import {ppkCondenser,ppkCoolingTower} from './pp-condenser.js';
 import {ppsScheme} from './pp-scheme.js';
@@ -11,11 +11,13 @@ export const PP_FIELDS={
  p0:['p0','МПа',9,null,'pressure','MPa'],t0:['t0','°C',535,null,'temperature','C'],c0:['c0','м/с',0],
  p1:['p1','МПа',3,null,'pressure','MPa'],m:['m','кг/с',100,null,'mass','kgs'],phi:['phi','',.97],mu:['mu','',.97],
  p2:['p2','МПа',7.5,null,'pressure','MPa'],reaction:['reaction','',.05],alpha1:['alpha1','°',13],d:['d','м',1,null,'length','m'],n:['n','об/хв',3000],psi:['psi','',.92],dBeta:['dBeta','°',3],
+ tenv:['tenv','°C',15,null,'temperature','C'],
  pk:['pk','МПа',.005,null,'pressure','MPa'],eta:['eta','',.85],a:['a','',1],steps:['steps','',40],
  gasFlow:['gasFlow','кг/с',500,null,'mass','kgs'],gasT:['gasT','°C',600,null,'temperature','C'],cpGas:['cpGas','кДж/(кг·K)',1.1],ps:['ps','МПа',8,null,'pressure','MPa'],ts:['ts','°C',540,null,'temperature','C'],tfw:['tfw','°C',60,null,'temperature','C'],
  pinch:['pinch','K',10],approach:['approach','K',5],tamb:['tamb','°C',15,null,'temperature','C'],
  ratio:['ratio','',17],etaC:['etaC','',.88],etaT:['etaT','',.9],tit:['tit','°C',1300,null,'temperature','C'],airFlow:['airFlow','кг/с',500,null,'mass','kgs'],cpAir:['cpAir','кДж/(кг·K)',1.005],kAir:['kAir','',1.4],kGas:['kGas','',1.33],etaST:['etaST','',.88],etaPump:['etaPump','',.8],
  p1sg:['p1sg','МПа',15.7,null,'pressure','MPa'],t1in:['t1in','°C',320,null,'temperature','C'],t1out:['t1out','°C',290,null,'temperature','C'],gprim:['gprim','кг/с',4400,null,'mass','kgs'],p2sg:['p2sg','МПа',6.27,null,'pressure','MPa'],tfwsg:['tfwsg','°C',220,null,'temperature','C'],x2:['x2','',.998],blowdown:['blowdown','%',.5],U:['U','кВт/(м²·K)',5],
+ pbp:['pbp','МПа',6.27,null,'pressure','MPa'],pbq:['pbq','кВт/м²',100],bdD:['bdD','кг/с',407,null,'mass','kgs'],bdShare:['bdShare','%',.5],bdC:['bdC','мкг/кг',1],bdK:['bdK','%',0],
  ti:['ti','°C',20],toDesign:['toDesign','°C',-22],tau1:['tau1','°C',150],tau2:['tau2','°C',70],tau3:['tau3','°C',95],nRad:['nRad','',.25],tBreak:['tBreak','°C',70],toStart:['toStart','°C',8],stepT:['stepT','K',2],
  pt:['pt','МПа',.15,null,'pressure','MPa'],gt:['gt','кг/с',50,null,'mass','kgs'],etaHP:['etaHP','',.85],etaLP:['etaLP','',.8],etaEM:['etaEM','',.98],tsup:['tsup','°C',100,null,'temperature','C'],tret:['tret','°C',60,null,'temperature','C'],pnet:['pnet','МПа',1.6,null,'pressure','MPa'],etaB:['etaB','',.92],
  cD:['cD','кг/с',140,null,'mass','kgs'],cx:['cx','',.9],cW:['cW','кг/с',8000,null,'mass','kgs'],tw1:['tw1','°C',15],ck:['ck','кВт/(м²·K)',3],cF:['cF','м²',15000],
@@ -26,11 +28,12 @@ export const PP_FIELDS={
 const ppRow=(k,v,u='')=>['pp.r.'+k,v,u];
 const ppQuality=x=>x!=null&&x<1?x:null;
 export const PP_CALCS={
- nozzle:{group:'turbine',fields:['p0','t0','c0','p1','m','phi','mu'],run:v=>{
-  const r=pptNozzle({p0:v.p0,T0:v.t0+PP_K,c0:v.c0,p1:v.p1,m:v.m,phi:v.phi,mu:v.mu});
+ nozzle:{group:'turbine',fields:['p0','t0','c0','p1','m','phi','mu','tenv'],run:v=>{
+  const r=pptNozzle({p0:v.p0,T0:v.t0+PP_K,c0:v.c0,p1:v.p1,m:v.m,phi:v.phi,mu:v.mu}),ex=pptNozzleExergy(r,v.tenv+PP_K,v.c0);
   return {rows:[ppRow('p0star',r.stagnation.p,'МПа'),ppRow('h0star',r.stagnation.h,'кДж/кг'),ppRow('ratio',r.critical.ratio),ppRow('pCrit',r.critical.p,'МПа'),ppRow('tCrit',r.critical.T-PP_K,'°C'),ppRow('cCrit',r.critical.c,'м/с'),ppRow('gCrit',r.critical.G,'кг/(м²·с)'),
    ppRow('type',r.converging?'pp.type.converging':'pp.type.laval'),ppRow('throatArea',r.throatArea*1e4,'см²'),ppRow('throatD',r.throatDiameter*1e3,'мм'),ppRow('exitArea',r.exitArea*1e4,'см²'),ppRow('exitD',r.exitDiameter*1e3,'мм'),ppRow('areaRatio',r.areaRatio),
-   ppRow('c1t',r.exit.cIdeal,'м/с'),ppRow('c1',r.exit.c,'м/с'),ppRow('mach',r.mach),ppRow('t1',r.exit.T-PP_K,'°C'),ppRow('x1',ppQuality(r.exit.x)),ppRow('lossNozzle',r.loss,'кДж/кг')],notes:r.notes};}},
+   ppRow('c1t',r.exit.cIdeal,'м/с'),ppRow('c1',r.exit.c,'м/с'),ppRow('mach',r.mach),ppRow('t1',r.exit.T-PP_K,'°C'),ppRow('x1',ppQuality(r.exit.x)),ppRow('lossNozzle',r.loss,'кДж/кг'),
+   ppRow('s1',r.exit.s,'кДж/(кг·K)'),ppRow('exD',ex.eD,'кДж/кг'),ppRow('exGain',ex.gain,'кДж/кг'),ppRow('exStatic',ex.staticDrop,'кДж/кг'),ppRow('exEta',ex.efficiency)],notes:r.notes};}},
  stage:{group:'turbine',fields:['p0','t0','c0','p2','reaction','alpha1','d','n','phi','psi','dBeta'],run:v=>{
   const input={p0:v.p0,T0:v.t0+PP_K,c0:v.c0,p2:v.p2,reaction:v.reaction,alpha1:v.alpha1,d:v.d,n:v.n,phi:v.phi,psi:v.psi,dBeta:v.dBeta},r=pptStage(input);
   const sweep=pptStageSweep(input);
@@ -53,6 +56,14 @@ Object.assign(PP_CALCS,{
   const r=ppcCombined({ambientT:v.tamb+PP_K,ratio:v.ratio,etaC:v.etaC,etaT:v.etaT,tit:v.tit+PP_K,airFlow:v.airFlow,cpAir:v.cpAir,kAir:v.kAir,cpGas:v.cpGas,kGas:v.kGas,p:v.ps,steamT:v.ts+PP_K,pinch:v.pinch,approach:v.approach,pk:v.pk,etaST:v.etaST,etaPump:v.etaPump});
   return {rows:[ppRow('T2',r.T2-PP_K,'°C'),ppRow('T4',r.T4-PP_K,'°C'),ppRow('Q1',r.Q1/1e3,'МВт'),ppRow('Ngt',r.Ngt/1e3,'МВт'),ppRow('etaGT',r.etaGT),...ppHrsgRows(r.hrsg),ppRow('x2st',ppQuality(r.x2)),ppRow('Nst',r.Nst/1e3,'МВт'),ppRow('etaSteam',r.etaSteam),ppRow('condenserQ',r.condenser/1e3,'МВт'),ppRow('Ncc',r.N/1e3,'МВт'),ppRow('etaCC',r.eta)],
    svg:ppTQ(r.hrsg.gas,r.hrsg.water,'pp.chart.gas','pp.chart.water'),notes:[...r.notes,'pp.note.airStandard']};}},
+ 'pool-boiling':{group:'ccgt',fields:['pbp','pbq'],run:v=>{
+  const r=ppcPoolBoiling({p:v.pbp,q:v.pbq*1e3});
+  return {rows:[ppRow('Ts',r.Ts-PP_K,'°C'),ppRow('rfg',r.r/1e3,'кДж/кг'),ppRow('sigma',r.sigma,'Н/м'),ppRow('rhol',r.rhol,'кг/м³'),ppRow('rhog',r.rhog,'кг/м³'),ppRow('PrL',r.Pr),
+   ppRow('lStar',r.lStar,'м'),ppRow('wStar',r.wStar,'м/с'),ppRow('ReStar',r.Re),ppRow('Cstar',r.C),ppRow('nStar',r.n),ppRow('NuStar',r.Nu),
+   ppRow('alphaLab',r.alphaLabuntsov,'Вт/(м²·K)'),ppRow('dTLab',r.dTLabuntsov,'K'),ppRow('alphaCkti',r.alphaCkti,'Вт/(м²·K)'),ppRow('dTCkti',r.dTCkti,'K')],notes:r.notes};}},
+ blowdown:{group:'ccgt',fields:['bdD','bdShare','bdC','bdK'],run:v=>{
+  const r=ppcBlowdown({D:v.bdD,share:v.bdShare/100,Cfw:v.bdC,K:v.bdK/100});
+  return {rows:[ppRow('bdP',r.P,'кг/с'),ppRow('Gfw',r.Gfw,'кг/с'),ppRow('bdCbw',r.Cbw,'мкг/кг'),ppRow('bdCs',r.Cs,'мкг/кг'),ppRow('bdRatio',r.ratio),ppRow('bdIdeal',r.ideal)],notes:['pp.note.blowdown']};}},
  'steam-generator':{group:'ccgt',fields:['p1sg','t1in','t1out','gprim','p2sg','tfwsg','x2','blowdown','U'],run:v=>{
   const r=ppcSteamGenerator({p1:v.p1sg,T1in:v.t1in+PP_K,T1out:v.t1out+PP_K,primaryFlow:v.gprim,p2:v.p2sg,Tfw:v.tfwsg+PP_K,x2:v.x2,blowdown:v.blowdown/100,U:v.U});
   return {rows:[ppRow('Qsg',r.Q/1e3,'МВт'),ppRow('D',r.D,'кг/с'),ppRow('Dt',r.D*3.6,'т/год'),ppRow('Gfw',r.Gfw,'кг/с'),ppRow('Ts',r.Ts-PP_K,'°C'),ppRow('Tp',r.Tp-PP_K,'°C'),ppRow('dHot',r.dHot,'K'),ppRow('dPinch',r.dPinch,'K'),ppRow('dCold',r.dCold,'K'),ppRow('Qeco',r.Qeco/1e3,'МВт'),ppRow('Qev',r.Qev/1e3,'МВт'),ppRow('lmtd',r.lmtd,'K'),ppRow('UA',r.UA/1e3,'МВт/K'),ppRow('area',r.area,'м²')],
