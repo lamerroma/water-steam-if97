@@ -4,12 +4,12 @@
 // Units: p MPa, T K, flows kg/s, cp kJ/(kg·K), heat kW (= kJ/s).
 //
 // Sources: Kehlhofer R. et al. «Combined-Cycle Gas & Steam Turbine Power Plants»,
-// 3rd ed. (2009), ch. 5–6 (pinch and approach method, T–Q diagram);
+// 3rd ed. (2009), chapters on thermodynamic principles and concepts (pinch, T–Q);
 // Ganapathy V. «Industrial Boilers and Heat Recovery Steam Generators» (2003),
-// ch. 1 (design-point method); Рассохин Н.Г. «Парогенераторные
-// установки атомных электростанций» (1987), гл. 3 (тепловий баланс і T–Q діаграма
+// (design-point method; chapter not checked); Рассохин Н.Г. «Парогенераторные
+// установки атомных электростанций» (1987), гл. 11–12 (тепловий баланс і T–Q діаграма
 // горизонтального ПГ ВВЕР); Brayton cycle with isentropic efficiencies (any
-// engineering thermodynamics text, e.g. Çengel & Boles, ch. 9).
+// engineering thermodynamics text, e.g. Çengel & Boles, § 9-8).
 import {calculate} from './engine.js';
 
 function ppcState(mode,a,b){const s=calculate(mode,a,b).state;if(!Number.isFinite(s?.h))throw Error('pp.error.state');return s;}

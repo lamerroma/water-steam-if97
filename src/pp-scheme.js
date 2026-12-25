@@ -5,10 +5,10 @@
 // (nuclear unit with saturated live steam). Water and steam from IF97.
 // Units: p MPa, T K, h kJ/kg; flows per kg of live steam, then scaled to power.
 //
-// Method: Рыжкин В.Я. «Тепловые электрические станции» (1987), гл. 4–5
+// Method: Рыжкин В.Я. «Тепловые электрические станции» (1987), гл. 5, 11
 // (розрахунок теплової схеми: баланси підігрівачів зверху вниз, деаератор як
 // змішувач, потужність через витрати по відсіках); Маргулова Т.Х. «Атомные
-// электрические станции» (1994), гл. 5 (схема К-1000-60 із СПП). Template
+// электрические станции» (1994), гл. 4, 8, 15 (схема К-1000-60 із СПП). Template
 // pressures are rounded teaching values from these textbooks, not design data.
 import {calculate} from './engine.js';
 

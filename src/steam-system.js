@@ -6,7 +6,8 @@
 // Sources:
 //  - Darcy–Weisbach / Colebrook–White: see flow.js (DOE-HDBK-1012/3-92).
 //  - Control valves: IEC 60534-2-1:2011, eqs. (1), (6)/(7), expansion factor Y,
-//    N1 = 0.1 (Kv, m3/h, bar), N6 = 27.3 (Kv, kg/h, bar, kg/m3), Cv = 1.156·Kv.
+//    N1 = 1 and N6 = 31.6 for Kv (m3/h, kg/h, bar, kg/m3); 0.865 and 27.3 are
+//    the constants for Cv. Cv = 1.156·Kv.
 //  - Orifice plates: ISO 5167-2:2003 expansibility ε (eq. 5); discharge
 //    coefficient is an input (no Reader-Harris/Gallagher correlation here).
 //  - Critical (choked) flow of a perfect gas through a nozzle: standard
@@ -156,7 +157,7 @@ export function valveLiquid({mode,rho,p1,dp=null,kv=null,volumeFlow=null,FL=0.9,
 export function valveGas({mode,p1,rho1,kappa,dp=null,kv=null,massFlow=null,xT=0.72}){
  ssPositive(p1,'Тиск на вході');ssPositive(rho1,'Густина на вході');ssPositive(kappa,'Показник ізоентропи');ssPositive(xT,'xT');
  if(xT>1)throw Error('xT має бути ≤ 1.');
- const N6=27.3,Fg=kappa/1.4,xChoked=Fg*xT,p1bar=p1/SS_BAR;
+ const N6=31.6,Fg=kappa/1.4,xChoked=Fg*xT,p1bar=p1/SS_BAR;
  const W=(kvv,x)=>{const xe=Math.min(x,xChoked),Y=1-xe/(3*xChoked);return {W:N6*kvv*Y*Math.sqrt(xe*p1bar*rho1)/3600,Y,xe};};
  let r;
  if(mode==='flow'){ssPositive(kv,'Kv');ssPositive(dp,'Перепад тиску');if(dp>=p1)throw Error('Перепад тиску має бути меншим за тиск на вході.');const x=dp/p1,q=W(kv,x);r={kv,dp,massFlow:q.W,Y:q.Y,x,choked:x>=xChoked};}
