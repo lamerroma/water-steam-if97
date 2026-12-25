@@ -3,9 +3,9 @@
 // and expansion with moisture loss after Baumann.
 // Units: p MPa, T K, h kJ/kg, s kJ/(kg·K), velocities m/s, angles degrees, areas m².
 //
-// Sources: classic turbine theory (Щегляев А.В. «Паровые турбины», кн. 1, 1993,
-// гл. 2–4; Dixon S.L., Hall C.A. «Fluid Mechanics and Thermodynamics of
-// Turbomachinery», 7th ed., ch. 3–4). Expansion is isentropic in thermodynamic
+// Sources: Çengel & Boles, 8th ed., § 17-4 (nozzles); Dixon S.L., Hall C.A. «Fluid
+// Mechanics and Thermodynamics of Turbomachinery», 7th ed., ch. 4 (stage); classic
+// theory in Щегляев А.В. «Паровые турбины», кн. 1, 1993 (chapters not checked). Expansion is isentropic in thermodynamic
 // equilibrium (no metastable supersaturation); the critical section is found as
 // the maximum of the mass flux ρ·c along the isentrope, which reproduces
 // ε* ≈ 0.546 for superheated steam and ≈ 0.58 for dry saturated steam.

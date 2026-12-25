@@ -60,13 +60,22 @@ test('liquid valve: Kv definition, round trips and choked limit',()=>{
 
 test('gas valve: IEC expansion factor, choked flow and inverse modes',()=>{
  const p1=1,rho1=5,kappa=1.3,xT=.72,kv=20;
- const x=.2,Fg=kappa/1.4,Y=1-x/(3*Fg*xT),W=27.3*kv*Y*Math.sqrt(x*10*rho1)/3600;
+ const x=.2,Fg=kappa/1.4,Y=1-x/(3*Fg*xT),W=31.6*kv*Y*Math.sqrt(x*10*rho1)/3600;
  const a=valveGas({mode:'flow',p1,rho1,kappa,dp:.2,kv,xT});rel(a.massFlow,W);rel(a.Y,Y);assert.equal(a.choked,false);
  rel(valveGas({mode:'kv',p1,rho1,kappa,dp:.2,massFlow:W,xT}).kv,kv);
  rel(valveGas({mode:'dp',p1,rho1,kappa,massFlow:W,kv,xT}).dp,.2,1e-9);
  const c1=valveGas({mode:'flow',p1,rho1,kappa,dp:.8,kv,xT}),c2=valveGas({mode:'flow',p1,rho1,kappa,dp:.9,kv,xT});
  assert.ok(c1.choked);rel(c1.massFlow,c2.massFlow);rel(c1.Y,2/3);
  assert.throws(()=>valveGas({mode:'dp',p1,rho1,kappa,massFlow:c1.massFlow*1.01,kv,xT}));
+});
+
+test('gas valve constant N6 belongs to Kv: independent fluids value and the liquid limit',()=>{
+ // fluids 1.3.1 size_control_valve_g (IEC 60534, N9 form): air, 1 m3/s at 273.15 K and 1 atm,
+ // 10 -> 8 bar at 293.15 K, xT = 0.72 gives Kv = 33.227 m3/h.
+ const R=8.314462618,M=.02896,rho1=1e6*M/(R*293.15),massFlow=101325*M/(R*273.15);
+ rel(valveGas({mode:'kv',p1:1,rho1,kappa:1.4,dp:.2,massFlow,xT:.72}).kv/33.227242698698525,1,3e-3);
+ // For Δp → 0 the gas equation must approach the liquid one with the same density.
+ const dp=1e-6,rho=5;rel(valveGas({mode:'flow',p1:1,rho1:rho,kappa:1.3,dp,kv:10}).massFlow/valveLiquid({mode:'flow',rho,p1:1,dp,kv:10}).massFlow,1,1e-3);
 });
 
 test('valve dispatch uses IF97 inlet state for steam and water',()=>{

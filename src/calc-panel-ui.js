@@ -1,3 +1,4 @@
+import {methodReference,methodReferenceNodes} from './method-reference.js';
 // Generic calculator panel: one selector of related calculations, each with its
 // visible inputs, formula, result rows, optional node table and inline SVG chart.
 // Used by the channel thermal-hydraulics and power-plant sections; the Steam
@@ -48,13 +49,14 @@ function calcPanelShow(cfg){
  const p=cfg.prefix,t=k=>escapeHTML(calcPanelText(cfg,k));calcPanelStyle();
  selectView('panel');activeSection=cfg.action;calcPanelResults.delete(cfg.action);$('calculator-view').hidden=true;$('process-view').hidden=false;document.querySelector(`[role=tab][data-action=${cfg.action}]`)?.setAttribute('aria-selected','true');
  const calcOptions=cfg.groups.map(g=>`<optgroup label="${t(cfg.i18n+'.group.'+g)}">${Object.entries(cfg.calcs).filter(([,c])=>c.group===g).map(([id])=>`<option value="${id}">${t(cfg.i18n+'.calc.'+id)}</option>`).join('')}</optgroup>`).join('');
- $('process-view').innerHTML=`<section class="method"><h2>${t(cfg.i18n+'.title')}</h2><p>${t(cfg.i18n+'.intro')}</p><form id="${p}-form" novalidate><div class="process-grid"><label>${t(cfg.i18n+'.f.calc')}<select id="${p}-calc">${calcOptions}</select></label>${Object.keys(cfg.fields).map(k=>calcPanelFieldHTML(cfg,k)).join('')}</div><details class="steam-formula" open><summary>${t(cfg.i18n+'.formula')}</summary><p id="${p}-formula-text"></p></details><button type="submit" id="${p}-calculate">${t(cfg.i18n+'.calculate')}</button> <button type="button" id="${p}-copy" disabled>${t(cfg.i18n+'.copy')}</button><p id="${p}-error" role="alert" hidden></p></form><div id="${p}-results" aria-live="polite"></div></section>`;
+ $('process-view').innerHTML=`<section class="method"><h2>${t(cfg.i18n+'.title')}</h2><p>${t(cfg.i18n+'.intro')}</p><form id="${p}-form" novalidate><div class="process-grid"><label>${t(cfg.i18n+'.f.calc')}<select id="${p}-calc">${calcOptions}</select></label>${Object.keys(cfg.fields).map(k=>calcPanelFieldHTML(cfg,k)).join('')}</div><details class="steam-formula" open><summary>${t(cfg.i18n+'.formula')}</summary><p id="${p}-formula-text"></p><div id="${p}-formula-reference" data-i18n-ignore></div></details><button type="submit" id="${p}-calculate">${t(cfg.i18n+'.calculate')}</button> <button type="button" id="${p}-copy" disabled>${t(cfg.i18n+'.copy')}</button><p id="${p}-error" role="alert" hidden></p></form><div id="${p}-results" aria-live="polite"></div></section>`;
  const form=$(p+'-form');
  const raw=()=>Object.fromEntries(Object.entries(cfg.fields).map(([k,[id]])=>[k,uiStoredValue($(p+'-'+id))]));
  function layout(){
   const calc=$(p+'-calc').value,visible=calcPanelVisible(cfg,calc,raw());
   for(const label of form.querySelectorAll('[data-calc-field]')){const show=visible.includes(label.dataset.calcField);label.hidden=!show;label.querySelector('input,select').disabled=!show;}
   $(p+'-formula-text').textContent=calcPanelText(cfg,cfg.i18n+'.formula.'+calc);
+  const reference=methodReference(cfg.action,calc);$(p+'-formula-reference').replaceChildren(...(reference?methodReferenceNodes(reference,k=>uiTranslator.t(k)):[]));
  }
  function clear(){calcPanelResults.delete(cfg.action);$(p+'-results').replaceChildren();$(p+'-copy').disabled=true;$(p+'-error').hidden=true;}
  function edited(){clear();if(!restoringWorkspace){panelEdited(form);capturePanel();saveProject();}}

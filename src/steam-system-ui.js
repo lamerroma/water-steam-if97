@@ -1,6 +1,7 @@
 import {PIPE_SCHEDULES,RECOMMENDED_VELOCITY,KV_TO_CV,pipeFluid,sizePipe,pipePressureDrop,condensateReturn,valve,orificeFlow,orificeDischarge} from './steam-system.js';
 import {parseNumber} from './units.js';
 import {condensateLoad,separatorDryness,airInSteam,steamCost,boilerEfficiency,condensateRecovery} from './steam-plant.js';
+import {methodReference,methodReferenceNodes} from './method-reference.js';
 // Steam-system calculator panel: one selector of engineering calculations in the
 // style of steam-system calculators, each with its inputs, formula and results.
 // Base units: pressure MPa (abs), temperature °C, mass flow kg/h, diameters mm,
@@ -109,7 +110,7 @@ function showSteamSystem(){
  selectView('panel');activeSection='steam-system';steamSysResult=null;$('calculator-view').hidden=true;$('process-view').hidden=false;document.querySelector('[role=tab][data-action=steam-system]').setAttribute('aria-selected','true');
  const t=k=>escapeHTML(uiTranslator.t(k));
  const calcOptions=STEAM_SYS_GROUPS.map(g=>`<optgroup label="${t('steam.group.'+g)}">${Object.entries(STEAM_SYS_CALCS).filter(([,c])=>c.group===g).map(([id])=>`<option value="${id}">${t('steam.calc.'+id)}</option>`).join('')}</optgroup>`).join('');
- $('process-view').innerHTML=`<section class="method"><h2 data-i18n="steam.title">${t('steam.title')}</h2><p data-i18n="steam.intro">${t('steam.intro')}</p><form id="steam-form" novalidate><div class="process-grid"><label>${t('steam.f.calc')}<select id="steam-calc">${calcOptions}</select></label>${Object.keys(STEAM_SYS_FIELDS).map(steamSysFieldHTML).join('')}</div><details class="steam-formula" open><summary>${t('steam.formula')}</summary><p id="steam-formula-text"></p></details><button type="submit" id="steam-calculate">${t('steam.calculate')}</button> <button type="button" id="steam-copy" disabled>${t('steam.copy')}</button><p id="steam-error" role="alert" hidden></p></form><div id="steam-results" aria-live="polite"></div></section>`;
+ $('process-view').innerHTML=`<section class="method"><h2 data-i18n="steam.title">${t('steam.title')}</h2><p data-i18n="steam.intro">${t('steam.intro')}</p><form id="steam-form" novalidate><div class="process-grid"><label>${t('steam.f.calc')}<select id="steam-calc">${calcOptions}</select></label>${Object.keys(STEAM_SYS_FIELDS).map(steamSysFieldHTML).join('')}</div><details class="steam-formula" open><summary>${t('steam.formula')}</summary><p id="steam-formula-text"></p><div id="steam-formula-reference" data-i18n-ignore></div></details><button type="submit" id="steam-calculate">${t('steam.calculate')}</button> <button type="button" id="steam-copy" disabled>${t('steam.copy')}</button><p id="steam-error" role="alert" hidden></p></form><div id="steam-results" aria-live="polite"></div></section>`;
  const form=$('steam-form');
  // uiStoredValue returns the value in the field's base unit whatever unit is selected.
  const raw=()=>Object.fromEntries(Object.entries(STEAM_SYS_FIELDS).map(([k,[id]])=>[k,uiStoredValue($('steam-'+id))]));
@@ -119,6 +120,7 @@ function showSteamSystem(){
   const visible=steamSysVisible(calc,{...r,fluid:fluidSelect.value});
   for(const label of form.querySelectorAll('[data-steam-field]')){const show=visible.includes(label.dataset.steamField);label.hidden=!show;label.querySelector('input,select').disabled=!show;}
   $('steam-formula-text').textContent=uiTranslator.t('steam.formula.'+(calc==='condensate-load'?'load.'+r.loadKind:calc));
+  const reference=methodReference('steam-system',calc==='condensate-load'?calc+'.'+r.loadKind:calc);$('steam-formula-reference').replaceChildren(...(reference?methodReferenceNodes(reference,k=>uiTranslator.t(k)):[]));
  }
  function invalidate(){steamSysResult=null;$('steam-results').replaceChildren();$('steam-copy').disabled=true;$('steam-error').hidden=true;}
  function edited(){invalidate();if(!restoringWorkspace){panelEdited(form);capturePanel();saveProject();}}

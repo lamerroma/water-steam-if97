@@ -1,4 +1,5 @@
 import {TOOL_CATALOG,toolMatches,toolStatus} from './tool-catalog.js';
+import {methodReference,methodSourceNodes} from './method-reference.js';
 export const TOOL_GROUPS=[
  {id:'properties',key:'nav.properties',actions:['general','saturation','satgrid','functions','gases','humid','ice','d2o','seawater','boundaries','comparison']},
  {id:'processes',key:'nav.processes',actions:['custom-cycle','water-process','turbine','flash','engineering','cycles','power-plant','ts','hsdiagram','phdiagram']},
@@ -34,7 +35,7 @@ function initializeToolNavigation(){
   const badge=document.createElement('span');badge.className='method-badge '+status;badge.textContent=uiTranslator.t('catalog.status.'+status);const summary=document.createElement('p');summary.className='tool-context-summary';summary.append(badge,document.createTextNode(' '+uiTranslator.t('tool.'+action+'.description')));guide.append(summary);
   // Unconfirmed correlations are visible before calculation, not buried in results.
   if(status==='provisional'||status==='experimental'){const limit=document.createElement('p');limit.className='method-limit';limit.textContent=uiTranslator.t(limitsKey);guide.append(limit);}
-  const detail=document.createElement('details'),caption=document.createElement('summary');caption.textContent=uiTranslator.t('catalog.method');detail.append(caption);for(const [key,text] of [['catalog.limits',uiTranslator.t(limitsKey)],['catalog.testing',uiTranslator.t('catalog.'+status+'Note')]]){const p=document.createElement('p'),strong=document.createElement('strong');strong.textContent=uiTranslator.t(key)+': ';p.append(strong,document.createTextNode(text));detail.append(p);}guide.append(detail);
+  const detail=document.createElement('details'),caption=document.createElement('summary');caption.textContent=uiTranslator.t('catalog.method');detail.append(caption);const reference=methodReference(action);for(const [key,text] of [...(reference?[['ref.formula',uiTranslator.t(reference.key+'.formula')]]:[]),['catalog.limits',uiTranslator.t(limitsKey)],['catalog.testing',uiTranslator.t('catalog.'+status+'Note')]]){const p=document.createElement('p'),strong=document.createElement('strong');strong.textContent=uiTranslator.t(key)+': ';p.append(strong,document.createTextNode(text));detail.append(p);}if(reference)detail.append(methodSourceNodes(reference,k=>uiTranslator.t(k)));guide.append(detail);
   if(form&&!['workflow','visual'].includes(status)){const p=document.createElement('p');p.className='tool-workflow';p.id='tool-workflow';p.setAttribute('role','status');p.textContent=form.dataset.calculated==='true'?uiTranslator.t('catalog.calculated',{model:form.dataset.model||modelValue()}):uiTranslator.t('catalog.ready');guide.append(p);}
  }
  function refresh(){

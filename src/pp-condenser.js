@@ -4,7 +4,8 @@
 // Units: p MPa (results also in kPa), T in °C at the interface, flows kg/s, kW.
 //
 // Sources: condenser — heat balance with the exponential terminal difference
-// δt = Δtw/(exp(kF/(W·cw)) − 1) (Щегляєв А.В. «Парові турбіни», кн. 2;
+// δt = Δtw/(exp(kF/(W·cw)) − 1) (from Q = kF·LMTD, Incropera
+// § 11.3–11.4, and the water balance; KPI lectures 23–24 «Конденсаційні установки»;
 // Берман Л.Д. «Испарительное охлаждение циркуляционной воды», 1957, for the
 // cooling-water side). Cooling tower — Merkel F. «Verdunstungskühlung», VDI-
 // Forschungsheft 275 (1925); Kröger D.G. «Air-cooled Heat Exchangers and Cooling
