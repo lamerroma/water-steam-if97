@@ -1,4 +1,4 @@
-import {pptNozzle,pptNozzleExergy,pptStage,pptStageSweep,pptStageDesign,pptBaumann} from './pp-turbine.js';
+import {pptNozzle,pptNozzleExergy,pptStage,pptStageSweep,pptBaumann} from './pp-turbine.js';
 import {ppcHrsg,ppcCombined,ppcSteamGenerator,ppcPoolBoiling,ppcBlowdown} from './pp-ccgt.js';
 import {ppdHeatingGraph,ppdChpTurbine} from './pp-chp.js';
 import {ppkCondenser,ppkCoolingTower} from './pp-condenser.js';
@@ -12,11 +12,6 @@ export const PP_FIELDS={
  p1:['p1','МПа',3,null,'pressure','MPa'],m:['m','кг/с',100,null,'mass','kgs'],phi:['phi','',.97],mu:['mu','',.97],
  p2:['p2','МПа',7.5,null,'pressure','MPa'],reaction:['reaction','',.05],alpha1:['alpha1','°',13],d:['d','м',1,null,'length','m'],n:['n','об/хв',3000],psi:['psi','',.92],dBeta:['dBeta','°',3],
  tenv:['tenv','°C',15,null,'temperature','C'],
- sdpv:['sdpv','МПа',6,null,'pressure','MPa'],sdin:['sdin','',null,[['x','pp.opt.inletX'],['t','pp.opt.inletT']]],sdx:['sdx','',.995],sdt:['sdt','°C',300,null,'temperature','C'],sdp0:['sdp0','МПа',5.76,null,'pressure','MPa'],sdp2:['sdp2','МПа',3.816,null,'pressure','MPa'],
- sdrho:['sdrho','',.224],sdalpha:['sdalpha','°',14],sdd:['sdd','м',1.303,null,'length','m'],sdn:['sdn','об/хв',3000],sdG:['sdG','кг/с',743,null,'mass','kgs'],sdeps:['sdeps','',1],
- sdphi:['sdphi','',.978],sdpsi:['sdpsi','',.944],sdmu1:['sdmu1','',.989],sdmu2:['sdmu2','',.974],sdb1:['sdb1','м',.15,null,'length','m'],sdt1:['sdt1','',.76],sdb2:['sdb2','м',.0254,null,'length','m'],sdt2:['sdt2','',.6],
- sdov:['sdov','',null,[['auto','pp.opt.overlapAuto'],['manual','pp.opt.overlapManual']]],sdo1:['sdo1','мм',2],sdo2:['sdo2','мм',3],
- sddv:['sddv','м',.9,null,'length','m'],sdgap:['sdgap','мм',.75],sdz:['sdz','',6],sdmus:['sdmus','',.75],sdshroud:['sdshroud','мм',.5],sdlambda:['sdlambda','',1.3],
  pk:['pk','МПа',.005,null,'pressure','MPa'],eta:['eta','',.85],a:['a','',1],steps:['steps','',40],
  gasFlow:['gasFlow','кг/с',500,null,'mass','kgs'],gasT:['gasT','°C',600,null,'temperature','C'],cpGas:['cpGas','кДж/(кг·K)',1.1],ps:['ps','МПа',8,null,'pressure','MPa'],ts:['ts','°C',540,null,'temperature','C'],tfw:['tfw','°C',60,null,'temperature','C'],
  pinch:['pinch','K',10],approach:['approach','K',5],tamb:['tamb','°C',15,null,'temperature','C'],
@@ -46,21 +41,6 @@ export const PP_CALCS={
   return {rows:[ppRow('H0',r.H0,'кДж/кг'),ppRow('cf',r.cf,'м/с'),ppRow('u',r.u,'м/с'),ppRow('uRatio',r.uRatio),ppRow('uRatioOpt',r.uRatioOpt),ppRow('p1stage',r.p1,'МПа'),
    ppRow('c1',r.c1,'м/с'),ppRow('w1',r.w1,'м/с'),ppRow('beta1',r.beta1,'°'),ppRow('w2',r.w2,'м/с'),ppRow('beta2',r.beta2,'°'),ppRow('c2',r.c2,'м/с'),ppRow('alpha2',r.alpha2,'°'),
    ppRow('lossNozzle',r.lossNozzle,'кДж/кг'),ppRow('lossBlade',r.lossBlade,'кДж/кг'),ppRow('lossLeaving',r.lossLeaving,'кДж/кг'),ppRow('work',r.work,'кДж/кг'),ppRow('etaU',r.efficiency),ppRow('t2',r.exit.T-PP_K,'°C'),ppRow('x2',ppQuality(r.exit.x))],svg,notes:r.notes};}},
- 'stage-design':{group:'turbine',fields:['sdpv','sdin','sdx','sdt','sdp0','sdp2','sdrho','sdalpha','sdd','sdn','sdG','sdeps','sdphi','sdpsi','sdmu1','sdmu2','sdb1','sdt1','sdb2','sdt2','sdov','sdo1','sdo2','sddv','sdgap','sdz','sdmus','sdshroud','sdlambda'],
-  visible:v=>PP_CALCS['stage-design'].fields.filter(k=>!(k==='sdx'&&v.sdin==='t'||k==='sdt'&&v.sdin!=='t'||['sdo1','sdo2'].includes(k)&&v.sdov!=='manual')),run:v=>{
-  const r=pptStageDesign({pv:v.sdpv,xv:v.sdin==='t'?null:v.sdx,Tv:v.sdin==='t'?v.sdt+PP_K:null,p0:v.sdp0,p2:v.sdp2,reaction:v.sdrho,alpha1e:v.sdalpha,d:v.sdd,n:v.sdn/60,G:v.sdG,eps:v.sdeps,
-   phi:v.sdphi,psi:v.sdpsi,mu1:v.sdmu1,mu2:v.sdmu2,b1:v.sdb1,t1:v.sdt1,b2:v.sdb2,t2:v.sdt2,overlap:v.sdov==='manual'?'manual':'auto',delta1:v.sdo1,delta2:v.sdo2,
-   seal:{dv:v.sddv,gap:v.sdgap,z:v.sdz,mu:v.sdmus},shroudGap:v.sdshroud,discLambda:v.sdlambda});
-  const S=r.states,pt=(k,st)=>[k,st.p,st.T-PP_K,st.h,st.s,ppQuality(st.x),st.v];
-  const svg=calcPanelLineChart({series:[{label:uiTranslator.t('pp.chart.isentrope'),color:'#7f8c8d',dash:true,points:[[r.s0,r.h0],[S.s1s.s,S.s1s.h],[S.s2s.s,S.s2s.h]]},{label:uiTranslator.t('pp.chart.stageReal'),color:'#365e90',points:[[r.s0,r.h0],[S.s1.s,S.s1.h],[S.s2r.s,S.s2r.h],[S.s2.s,S.s2.h]]}],xLabel:uiTranslator.t('pp.chart.s'),yLabel:uiTranslator.t('pp.chart.h'),yFromZero:false});
-  return {rows:[ppRow('h0',r.h0,'кДж/кг'),ppRow('s0',r.s0,'кДж/(кг·K)'),ppRow('x0',ppQuality(r.inlet.x)),ppRow('H0',r.H0,'кДж/кг'),ppRow('H1s',r.H1s,'кДж/кг'),ppRow('p1stage',r.p1,'МПа'),ppRow('cf',r.cf,'м/с'),ppRow('u',r.u,'м/с'),ppRow('uRatio',r.uRatio),
-   ppRow('c1t',r.c1t,'м/с'),ppRow('c1',r.c1,'м/с'),ppRow('alpha1real',r.alpha1,'°'),ppRow('w1',r.w1,'м/с'),ppRow('beta1',r.beta1,'°'),ppRow('w2t',r.w2t,'м/с'),ppRow('w2',r.w2,'м/с'),ppRow('beta2e',r.beta2e,'°'),ppRow('beta2',r.beta2,'°'),ppRow('c2',r.c2,'м/с'),ppRow('alpha2',r.alpha2,'°'),
-   ppRow('F1',r.F1,'м²'),ppRow('F2',r.F2,'м²'),ppRow('l1',r.l1*1e3,'мм'),ppRow('delta1',r.delta1*1e3,'мм'),ppRow('delta2',r.delta2*1e3,'мм'),ppRow('l2',r.l2*1e3,'мм'),ppRow('z1',r.z1??null,''),ppRow('z2',r.z2??null,''),ppRow('mach1',r.mach1),ppRow('mach2',r.mach2),
-   ppRow('lossNozzle',r.lossNozzle,'кДж/кг'),ppRow('lossBlade',r.lossRotor,'кДж/кг'),ppRow('dh2',r.dh2,'кДж/кг'),ppRow('lossLeaving',r.lossLeaving,'кДж/кг'),ppRow('Lu',r.Lu,'кДж/кг'),ppRow('etaU',r.etaU),
-   ppRow('sealFlow',r.sealFlow??null,'кг/с'),ppRow('lossSeal',r.extra.seal,'кДж/кг'),ppRow('lossShroud',r.extra.shroud,'кДж/кг'),ppRow('lossMoisture',r.extra.moisture,'кДж/кг'),ppRow('discPower',r.discPower??null,'кВт'),ppRow('lossDisc',r.extra.disc,'кДж/кг'),ppRow('lossExtra',r.extraSum,'кДж/кг'),
-   ppRow('Li',r.Li,'кДж/кг'),ppRow('etaOi',r.etaOi),ppRow('Ni',r.Ni,'МВт'),ppRow('balance',r.balance,'кДж/кг')],
-   table:{columns:[['pp.t.point',''],['pp.t.p','МПа'],['pp.t.t','°C'],['pp.t.h','кДж/кг'],['pp.t.s','кДж/(кг·K)'],['pp.t.x',''],['pp.t.v','м³/кг']],
-    rows:[pt('pp.t.fresh',r.fresh),pt('pp.t.s0',r.inlet),pt('pp.t.s1s',S.s1s),pt('pp.t.s1',S.s1),pt('pp.t.s2s',S.s2s),pt('pp.t.s2r',S.s2r),pt('pp.t.s2',S.s2)]},svg,notes:r.notes};}},
  baumann:{group:'turbine',fields:['p0','t0','pk','eta','a','steps'],run:v=>{
   const r=pptBaumann({p0:v.p0,T0:v.t0+PP_K,pk:v.pk,eta:v.eta,a:v.a,steps:v.steps});
   const svg=calcPanelLineChart({series:[{label:uiTranslator.t('pp.chart.baumann'),color:'#365e90',points:r.line},{label:uiTranslator.t('pp.chart.dry'),color:'#7f8c8d',dash:true,points:r.dryLine},{label:uiTranslator.t('pp.chart.isentrope'),color:'#c0392b',dash:true,points:r.isentrope}],xLabel:uiTranslator.t('pp.chart.s'),yLabel:uiTranslator.t('pp.chart.h'),yFromZero:false});
