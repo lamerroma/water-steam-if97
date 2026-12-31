@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {initialize} from '../src/engine.js';
-import {chSaturation,chVoidFraction,chFrictionGradient,chChen,chBiasi,chZuber,chWallSuperheat,chHeatFluxShape,chChannel,CH_VOID_METHODS,chBundleGeometry,chBezrukovAstakhov,chW3,chSubcooledBoiling,chCladConductivity,chUo2Conductivity,chFuelRod,CH_UO2_TMELT,chCriticalFlow} from '../src/channel-th.js';
+import {chSaturation,chVoidFraction,chFrictionGradient,chChen,chBiasi,chZuber,chWallSuperheat,chHeatFluxShape,chChannel,CH_VOID_METHODS,chBundleGeometry,chBezrukovAstakhov,chW3,chSubcooledBoiling,chCladConductivity,chUo2Conductivity,chFuelRod,chCoupledPin,CH_UO2_TMELT,chCriticalFlow} from '../src/channel-th.js';
 import {readWorkspace,WORKSPACE_PANELS} from '../src/workspace.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const close=(a,b,rel=1e-6)=>assert.ok(Math.abs(a-b)<=rel*Math.abs(b),`${a} vs ${b}`);
@@ -130,4 +130,23 @@ test('Critical two-phase flow: HEM, Moody (1965) and Henry–Fauske (1971)',()=>
  assert.ok(tpMid.moody.G>tpMid.hem.G&&tpMid.hem.G<tpLow.hem.G&&tpMid.henryFauske.N===1);
  assert.throws(()=>chCriticalFlow({inletKind:'subcooled',p0:7,T0:600,area:.01}),/inletSubcooled/);
  assert.throws(()=>chCriticalFlow({inletKind:'two-phase',p0:7,x0:1.2,area:.01}),/quality/);
+});
+test('Coupled 2D fuel pin: shifted axial peaks, hollow vs solid, hot pin melting and dryout',()=>{
+ const base={p:15.7,Tin:563.15,G:3500,geometry:'triangular',rodD:.0091,pitch:.01275,L:3.53,Le:4.1,qAvg:6e5,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:15,gridK:.8,cladThickness:.00065,gapH:6000,dPellet:.00757,cladMaterial:'e110',densityTD:.95,nodes:100};
+ const hollow=chCoupledPin({...base,dHole:.0014});
+ const solid=chCoupledPin({...base,dHole:0});
+ const L=hollow.nodes.at(-1).z;
+ assert.ok(hollow.zMaxTfuel>L/2,'fuel peak shifted above midplane: '+hollow.zMaxTfuel);
+ assert.ok(hollow.zMaxTcladOut>hollow.zMaxTfuel,'clad outer peak above fuel peak: '+hollow.zMaxTcladOut);
+ assert.ok(hollow.maxTfuel<solid.maxTfuel,'hollow pellet lowers peak UO2 temperature');
+ assert.ok(hollow.minMeltingMargin>0&&hollow.maxTfuel<CH_UO2_TMELT);
+ assert.ok(hollow.maxQLinear>23000&&hollow.maxQLinear<25000&&hollow.maxTcladIn>hollow.maxTcladOut);
+ assert.ok(hollow.notes.includes('ch.note.fuelModel'));
+ const hot=chCoupledPin({...base,qAvg:1.9e6,dHole:0,nodes:40});
+ assert.ok(hot.notes.includes('ch.note.fuelMelting'));
+ const dry=chCoupledPin({p:7,Tin:543.15,G:300,geometry:'square',rodD:.0095,pitch:.0126,L:3.7,qAvg:8e5,shape:'uniform',nodes:20,cladThickness:.00057,gapH:6000,dPellet:.00819,dHole:0,cladMaterial:'zry4'});
+ assert.ok(dry.notes.includes('ch.note.dryout'));
+ assert.ok(dry.nodes.some(n=>n.Tw==null&&n.TfuelMax==null));
+ assert.ok(dry.maxTfuel!=null&&Number.isFinite(dry.maxTfuel));
+ assert.throws(()=>chCoupledPin({...base,geometry:'tube'}),/fuelGeometry/);
 });

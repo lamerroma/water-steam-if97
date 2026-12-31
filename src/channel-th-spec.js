@@ -1,4 +1,4 @@
-import {CH_VOID_METHODS,CH_FRICTION_METHODS,CH_BOILING_METHODS,CH_GEOMETRIES,CH_CHF_METHODS,CH_SUBCOOLED_METHODS,CH_CLAD_MATERIALS,CH_CF_INLETS,chSaturation,chVoidFraction,chDensities,chFrictionGradient,chDittusBoelter,chWallSuperheat,chChen,chBiasi,chBezrukovAstakhov,chW3,chZuber,chChannel,chFuelRod,chCriticalFlow} from './channel-th.js';
+import {CH_VOID_METHODS,CH_FRICTION_METHODS,CH_BOILING_METHODS,CH_GEOMETRIES,CH_CHF_METHODS,CH_SUBCOOLED_METHODS,CH_CLAD_MATERIALS,CH_CF_INLETS,chSaturation,chVoidFraction,chDensities,chFrictionGradient,chDittusBoelter,chWallSuperheat,chChen,chBiasi,chBezrukovAstakhov,chW3,chZuber,chChannel,chFuelRod,chCoupledPin,chCriticalFlow} from './channel-th.js';
 import {calcPanelLineChart} from './calc-panel-core.js';
 // Pure (DOM-free) channel thermal-hydraulics specification shared by UI and reports.
 // Base units: pressure MPa (abs), temperature °C, mass flux kg/(m²·s), diameter mm,
@@ -24,6 +24,10 @@ export const CH_FIELDS={
  gapH:['gapH','ch.u.kwm2k',6],dPellet:['dPellet','мм',7.57,null,'length','mm'],
  dHole:['dHole','мм',1.4,null,'length','mm'],cladMat:['cladMat','',null,chSpecOptions(CH_CLAD_MATERIALS,'ch.clad.')],
  densityTD:['densityTD','%',95],
+ pinGeom:['pinGeom','',null,chSpecOptions(['triangular','square'],'ch.geometry.')],
+ pinP:['pinP','МПа',15.7,null,'pressure','MPa'],pinTin:['pinTin','°C',290,null,'temperature','C'],
+ pinG:['pinG','кг/(м²·с)',3500],pinL:['pinL','м',3.53,null,'length','m'],pinLe:['pinLe','м',4.1,null,'length','m'],
+ pinQavg:['pinQavg','кВт/м²',600],
  cfInlet:['cfInlet','',null,chSpecOptions(CH_CF_INLETS,'ch.cfInlet.')],
  cfP0:['cfP0','МПа',15.7,null,'pressure','MPa'],cfT0:['cfT0','°C',290,null,'temperature','C'],
  cfX0:['cfX0','',.05],cfArea:['cfArea','см²',100]
@@ -104,6 +108,36 @@ export const CH_CALCS={
    {label:t('ch.chart.coolant'),color:'#2e7d32',dash:true,points:[[r.rFi*1e3,r.Tf-CH_SPEC_K],[r.rCo*1e3,r.Tf-CH_SPEC_K]]}
   ],xLabel:t('ch.chart.r'),yLabel:t('ch.chart.T'),yFromZero:false});
   return {rows,table,svg,notes:r.notes};}},
+ 'coupled-pin':{group:'channel',fields:['pinGeom','pinP','pinTin','pinG','rodD','pitch','pinL','pinQavg','shape','pinLe','nodes','voidMethod','frictionMethod','boilingMethod','chfMethod','subcooledVoid','gridCount','gridK','cladThick','gapH','dPellet','dHole','cladMat','densityTD'],
+  presets:[
+   {label:'ch.preset.pinVver1000Avg',values:{pinGeom:'triangular',pinP:15.7,pinTin:290,pinG:3500,rodD:9.1,pitch:12.75,pinL:3.53,pinLe:4.1,pinQavg:600,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:15,gridK:.8,cladThick:.65,gapH:6,dPellet:7.57,dHole:1.4,cladMat:'e110',densityTD:95}},
+   {label:'ch.preset.pinVver1000Hot',values:{pinGeom:'triangular',pinP:15.7,pinTin:290,pinG:3500,rodD:9.1,pitch:12.75,pinL:3.53,pinLe:4.1,pinQavg:1150,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:15,gridK:.8,cladThick:.65,gapH:8,dPellet:7.57,dHole:1.4,cladMat:'e110',densityTD:95}},
+   {label:'ch.preset.pinVver440',values:{pinGeom:'triangular',pinP:12.26,pinTin:267,pinG:2600,rodD:9.1,pitch:12.2,pinL:2.42,pinLe:2.8,pinQavg:430,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:10,gridK:.8,cladThick:.65,gapH:6,dPellet:7.57,dHole:1.4,cladMat:'e110',densityTD:95}},
+   {label:'ch.preset.pinAp1000',values:{pinGeom:'square',pinP:15.51,pinTin:280.7,pinG:3600,rodD:9.5,pitch:12.6,pinL:4.27,pinLe:4.9,pinQavg:580,shape:'cosine',chfMethod:'w3',subcooledVoid:'saha-zuber-levy',gridCount:10,gridK:.9,cladThick:.57,gapH:6,dPellet:8.19,dHole:0,cladMat:'zry4',densityTD:95.5}}
+  ],
+  visible:v=>CH_CALCS['coupled-pin'].fields.filter(k=>{
+   if(k==='pinLe')return v.shape==='cosine';
+   if(k==='gridK')return chSpecPos(v.gridCount);
+   return true;
+  }),
+  run:(v,translate)=>{
+   const t=chSpecTr(translate),geom=v.pinGeom||'triangular';
+   const r=chCoupledPin({geometry:geom,p:v.pinP,Tin:v.pinTin+CH_SPEC_K,G:v.pinG,rodD:v.rodD/1000,pitch:v.pitch/1000,L:v.pinL,Le:v.shape==='cosine'?v.pinLe:v.pinL,qAvg:v.pinQavg*1e3,shape:v.shape,nodes:v.nodes,voidMethod:v.voidMethod,frictionMethod:v.frictionMethod,boilingMethod:v.boilingMethod,chfMethod:v.chfMethod||'biasi',subcooledVoid:v.subcooledVoid||'off',gridCount:v.gridCount??0,gridK:chSpecPos(v.gridCount)?v.gridK:0,cladThickness:v.cladThick/1000,gapH:v.gapH*1e3,dPellet:v.dPellet/1000,dHole:v.dHole/1000,cladMaterial:v.cladMat,densityTD:v.densityTD/100});
+   const cVal=x=>x==null?null:x-CH_SPEC_K;
+   const rows=[['ch.r.Tsat',cVal(r.sat.Tsat),'°C'],['ch.r.Dh',r.Dh*1e3,'мм'],['ch.r.power',r.power/1e3,'кВт'],['ch.r.massFlow',r.massFlow,'кг/с'],['ch.r.peaking',r.peaking,''],
+    ['ch.r.maxQLinear',r.maxQLinear==null?null:r.maxQLinear/1e3,'ch.u.kwm'],['ch.r.Tout',cVal(r.Tout),'°C'],['ch.r.xOut',r.xOut,''],
+    ['ch.r.maxTcladOut',cVal(r.maxTcladOut),'°C'],['ch.r.zMaxTcladOut',r.zMaxTcladOut,'м'],['ch.r.maxTcladIn',cVal(r.maxTcladIn),'°C'],
+    ['ch.r.maxTfuel',cVal(r.maxTfuel),'°C'],['ch.r.zMaxTfuel',r.zMaxTfuel,'м'],['ch.r.meltingMargin',r.minMeltingMargin,'K'],
+    ['ch.r.minDNBR',r.minDNBR,''],['ch.r.zMin',r.zMin,'м'],['ch.r.dpTotal',r.dpTotal/1e3,'кПа']];
+   const step=Math.max(1,Math.round(r.nodes.length/16)),picked=r.nodes.filter((_,i)=>i%step===0||i===r.nodes.length-1);
+   const table={columns:[['ch.c.z','м'],['ch.c.qLinear','ch.u.kwm'],['ch.c.xe',''],['ch.c.Tb','°C'],['ch.c.Tco','°C'],['ch.c.Tci','°C'],['ch.c.Tfo','°C'],['ch.c.TfuelMax','°C'],['ch.c.dnbr','']],
+    rows:picked.map(n=>[n.z,n.qLinear/1e3,n.xe,cVal(n.Tb),cVal(n.Tco),cVal(n.Tci),cVal(n.Tfo),cVal(n.TfuelMax),n.dnbr])};
+   const svg=calcPanelLineChart({series:[
+    {label:t('ch.chart.TfuelMax'),color:'#c0392b',points:r.nodes.map(n=>[n.z,cVal(n.TfuelMax)])},
+    {label:t('ch.chart.TcladOut'),color:'#e67e22',dash:true,points:r.nodes.map(n=>[n.z,cVal(n.Tco)])},
+    {label:t('ch.chart.Tcool'),color:'#365e90',points:r.nodes.map(n=>[n.z,cVal(n.Tb)])}
+   ],xLabel:t('ch.chart.z'),yLabel:t('ch.chart.T'),yFromZero:false});
+   return {rows,table,svg,notes:[...r.notes,'ch.note.constantPressure']};}},
  'critical-flow':{group:'flow',fields:['cfInlet','cfP0','cfT0','cfX0','cfArea'],
   presets:[
    {label:'ch.preset.vverCold',values:{cfInlet:'subcooled',cfP0:15.7,cfT0:290,cfArea:100}},

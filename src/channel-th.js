@@ -131,7 +131,7 @@ export function chChen({G,x,D,sat,Te,q}){
  const Rel=G*(1-x)*D/mul,hl=.023*Rel**.8*sat.Prl**.4*kl/D;
  const Xtt=((1-x)/x)**.9*(rhog/rhol)**.5*(mul/mug)**.1,F=(1+Xtt**-.5)**1.78,S=.9622-.5822*Math.atan(Rel*F**1.25/61800);
  const group=.00122*kl**.79*cpl**.45*rhol**.49/sigma**.5/mul**.29/hfg**.24/rhog**.24;
- const hAt=t=>{const dP=(t>0?(calculate('tx',Tsat+t,0).state.p-p)*1e6:0);return group*t**.24*Math.max(dP,0)**.75*S+hl*F;};
+ const hAt=t=>{const dP=(t>0?(calculate('tx',Math.min(Tsat+t,647.095),0).state.p-p)*1e6:0);return group*t**.24*Math.max(dP,0)**.75*S+hl*F;};
  if(Te==null){
   chFinite('heatFlux',q);let lo=1e-6,hi=1;while(hAt(hi)*hi<q&&hi<200)hi*=2;
   if(hAt(hi)*hi<q)throw Error('ch.error.chen');
@@ -283,19 +283,22 @@ function chSolveConductivityIntegral(kFn,T0,targetIntegral){
  return (lo+hi)/2;
 }
 
-// Radial steady-state temperature profile of a cylindrical UO₂ fuel rod (optional central hole).
-// SI units: qLinear W/m, T K, hCoolant/gapH W/(m²·K), diameters/thickness m, densityTD fraction.
-export function chFuelRod(o){
- const {qLinear,Tf,hCoolant,dOut,cladThickness,gapH,dPellet,dHole=0,cladMaterial='e110',densityTD=.95,nodes=24,cladConductivityFn,uo2ConductivityFn}=o;
- for(const [k,v] of [['heatFlux',qLinear],['temperature',Tf],['heatFlux',hCoolant],['diameter',dOut],['diameter',cladThickness],['heatFlux',gapH],['diameter',dPellet]])chFinite(k,v);
+function chValidateFuelGeom({dOut,cladThickness,dPellet,dHole=0,densityTD=.95}){
+ for(const [k,v] of [['diameter',dOut],['diameter',cladThickness],['diameter',dPellet]])chFinite(k,v);
  if(!Number.isFinite(dHole)||dHole<0||!Number.isFinite(densityTD)||densityTD<.85||densityTD>1)throw Error('ch.error.fuelGeometry');
  const rCo=dOut/2,rCi=rCo-cladThickness,rFo=dPellet/2,rFi=dHole/2;
  if(!(rCo>rCi&&rCi>=rFo&&rFo>rFi&&rFi>=0))throw Error('ch.error.fuelGeometry');
+ return {rCo,rCi,rFo,rFi};
+}
+
+function chRadialFromTco(o){
+ const {qLinear,Tco,dOut,cladThickness,gapH,dPellet,dHole=0,cladMaterial='e110',densityTD=.95,nodes=24,cladConductivityFn,uo2ConductivityFn}=o;
+ for(const [k,v] of [['heatFlux',qLinear],['temperature',Tco],['heatFlux',gapH]])chFinite(k,v);
+ const {rCo,rCi,rFo,rFi}=chValidateFuelGeom({dOut,cladThickness,dPellet,dHole,densityTD});
  const kClad=typeof cladConductivityFn==='function'?cladConductivityFn:T=>chCladConductivity(cladMaterial,T);
  const kUo2=typeof uo2ConductivityFn==='function'?uo2ConductivityFn:T=>chUo2Conductivity(T,densityTD);
  const qFluxOuter=qLinear/(2*Math.PI*rCo),qFluxPellet=qLinear/(2*Math.PI*rFo);
  const denom=rFo*rFo-rFi*rFi,qVol=qLinear/(Math.PI*denom),deltaGap=rCi-rFo;
- const Tco=Tf+qFluxOuter/hCoolant;
  const Iclad=(qLinear/(2*Math.PI))*Math.log(rCo/rCi);
  const Tci=chSolveConductivityIntegral(kClad,Tco,Iclad);
  const Tfo=Tci+qFluxPellet/gapH;
@@ -319,9 +322,51 @@ export function chFuelRod(o){
  const notes=['ch.note.fuelModel'];
  if(Tmax>=CH_UO2_TMELT)notes.push('ch.note.fuelMelting');
  if(Tci>1150)notes.push('ch.note.cladHighT');
- return {qLinear,qFluxOuter,qFluxPellet,qVol,rCo,rCi,rFo,rFi,deltaGap,Tf,Tco,Tci,Tfo,Tmax,
-  dTfilm:Tco-Tf,dTclad:Tci-Tco,dTgap:Tfo-Tci,dTfuel:Tmax-Tfo,
+ return {qLinear,qFluxOuter,qFluxPellet,qVol,rCo,rCi,rFo,rFi,deltaGap,Tco,Tci,Tfo,Tmax,
+  dTclad:Tci-Tco,dTgap:Tfo-Tci,dTfuel:Tmax-Tfo,
   kCladAvg,kFuelAvg,holeReduction,meltingMargin,Tmelt:CH_UO2_TMELT,fuelProfile,cladProfile,notes};
+}
+
+// Radial steady-state temperature profile of a cylindrical UO₂ fuel rod (optional central hole).
+// SI units: qLinear W/m, T K, hCoolant/gapH W/(m²·K), diameters/thickness m, densityTD fraction.
+export function chFuelRod(o){
+ const {qLinear,Tf,hCoolant,dOut}=o;
+ for(const [k,v] of [['heatFlux',qLinear],['temperature',Tf],['heatFlux',hCoolant],['diameter',dOut]])chFinite(k,v);
+ const Tco=Tf+qLinear/(Math.PI*dOut*hCoolant);
+ const r=chRadialFromTco({...o,Tco});
+ return {...r,Tf,dTfilm:Tco-Tf};
+}
+
+// Coupled 2D axial+radial steady-state fuel pin profile along a rod-bundle subchannel.
+export function chCoupledPin(o){
+ const {geometry='triangular',rodD=.0091,pitch=.01275,cladThickness=.00065,gapH=6000,dPellet=.00757,dHole=.0014,cladMaterial='e110',densityTD=.95,cladConductivityFn,uo2ConductivityFn,...chOpts}=o;
+ if(geometry!=='triangular'&&geometry!=='square')throw Error('ch.error.fuelGeometry');
+ chFinite('heatFlux',gapH);
+ chValidateFuelGeom({dOut:rodD,cladThickness,dPellet,dHole,densityTD});
+ const ch=chChannel({...chOpts,geometry,rodD,pitch});
+ let maxTfuel=-Infinity,zMaxTfuel=null,maxTcladOut=-Infinity,zMaxTcladOut=null,maxTcladIn=-Infinity,maxQLinear=-Infinity,minMeltingMargin=Infinity;
+ const nodes=ch.nodes.map(n=>{
+  const qLinear=n.q*Math.PI*rodD;
+  if(qLinear>maxQLinear)maxQLinear=qLinear;
+  if(n.Tw==null)return {...n,qLinear,Tco:null,Tci:null,Tfo:null,TfuelMax:null,meltingMargin:null};
+  const rad=qLinear>0
+   ?chRadialFromTco({qLinear,Tco:n.Tw,dOut:rodD,cladThickness,gapH,dPellet,dHole,cladMaterial,densityTD,nodes:12,cladConductivityFn,uo2ConductivityFn})
+   :{Tco:n.Tw,Tci:n.Tw,Tfo:n.Tw,Tmax:n.Tw,meltingMargin:CH_UO2_TMELT-n.Tw};
+  if(rad.Tmax>maxTfuel){maxTfuel=rad.Tmax;zMaxTfuel=n.z;}
+  if(rad.Tco>maxTcladOut){maxTcladOut=rad.Tco;zMaxTcladOut=n.z;}
+  if(rad.Tci>maxTcladIn)maxTcladIn=rad.Tci;
+  if(rad.meltingMargin<minMeltingMargin)minMeltingMargin=rad.meltingMargin;
+  return {...n,qLinear,Tco:rad.Tco,Tci:rad.Tci,Tfo:rad.Tfo,TfuelMax:rad.Tmax,meltingMargin:rad.meltingMargin};
+ });
+ const hasWet=Number.isFinite(maxTfuel);
+ const notes=[...new Set([...ch.notes,'ch.note.fuelModel',...(hasWet&&maxTfuel>=CH_UO2_TMELT?['ch.note.fuelMelting']:[]),...(Number.isFinite(maxTcladIn)&&maxTcladIn>1150?['ch.note.cladHighT']:[])])];
+ return {...ch,nodes,
+  maxTfuel:hasWet?maxTfuel:null,zMaxTfuel,
+  maxTcladOut:Number.isFinite(maxTcladOut)?maxTcladOut:null,zMaxTcladOut,
+  maxTcladIn:Number.isFinite(maxTcladIn)?maxTcladIn:null,
+  maxQLinear:Number.isFinite(maxQLinear)?maxQLinear:null,
+  minMeltingMargin:Number.isFinite(minMeltingMargin)?minMeltingMargin:null,
+  Tmelt:CH_UO2_TMELT,notes};
 }
 
 // March along a uniformly cooled round channel or rod-bundle subchannel. Inputs: p (MPa),

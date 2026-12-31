@@ -28,9 +28,10 @@ test('Thermal schemes include schematic SVG, h–s extraSvg, exergy table and ze
  for(const calc of ['k1000','k220','k1000_1500','ap1000','k300']){
   const r=PP_CALCS[calc].run(calcPanelValues(PP_PANEL,calc,defaults),(k,p)=>enTr.t(k,p));
   assert.match(r.svg,/^<svg[^>]+viewBox/);
-  assert.equal(r.extraSvgs.length,1);assert.match(r.extraSvgs[0].svg,/^<svg[^>]+viewBox/);
+  assert.equal(r.extraSvgs.length,2);
+  for(const extra of r.extraSvgs){assert.match(extra.svg,/^<svg[^>]+viewBox/);assert.doesNotMatch(extra.svg,/[а-яіїєґ]{3,}/i,calc+' '+extra.suffix+': '+extra.svg);assert.doesNotMatch(enTr.t(extra.title),/[а-яіїєґ]{3,}/i,calc+' '+extra.title);}
   assert.equal(r.extraTables.length,1);assert.ok(r.extraTables[0].rows.length>=8);
-  for(const text of [r.svg,r.extraSvgs[0].svg,enTr.t(r.extraTables[0].title),...r.extraTables[0].rows.map(([k])=>enTr.t(k)),...r.rows.map(([k])=>enTr.t(k))])assert.doesNotMatch(text,/[а-яіїєґ]{3,}/i,calc+': '+text);
+  for(const text of [r.svg,enTr.t(r.extraTables[0].title),...r.extraTables[0].rows.map(([k])=>enTr.t(k)),...r.rows.map(([k])=>enTr.t(k))])assert.doesNotMatch(text,/[а-яіїєґ]{3,}/i,calc+': '+text);
  }
 });
 test('Stage 3 nuclear safety and chemistry panels render SVGs with zero EN Cyrillic',()=>{

@@ -115,3 +115,43 @@ export function ppSchemeDiagramSVG(r,translate){
  svg+=`</svg>`;
  return svg;
 }
+
+const PP_EXERGY_COLORS={condenser:'#c0392b',lpTurbine:'#d97706',hpTurbine:'#e67e22',msr:'#8e44ad',hpHeaters:'#2b6cb0',deaerator:'#319795',lpHeaters:'#4a90c2',pumps:'#6c7a89',generator:'#7f6a2a'};
+
+export function ppExergyChartSVG(r,translate){
+ if(!r?.exergy||!(r.exergy.exIn>0))return '';
+ const t=typeof translate==='function'?translate:(k,p)=>globalThis.uiTranslator?globalThis.uiTranslator.t(k,p):k;
+ const kgs=r.D0,exInMW=r.exergy.exIn*kgs/1e3,netMW=r.net*kgs/1e3,lossMW=r.exergy.exLoss*kgs/1e3;
+ const title=t('pp.exergy.chartTitle');
+ const comps=(r.exergy.components||[]).map(c=>({id:c.id,label:t('pp.exergy.'+c.id),lossMW:Math.max(0,c.loss*kgs/1e3),share:Math.max(0,c.share||0),color:PP_EXERGY_COLORS[c.id]||'#5b7083'})).sort((a,b)=>b.lossMW-a.lossMW);
+ const barX=24,barW=832,barY=56,barH=38;
+ const totalSeg=Math.max(exInMW,netMW+comps.reduce((s,c)=>s+c.lossMW,0),1e-9);
+ let svg=`<svg viewBox="0 0 880 356" role="img" aria-label="${ppSchEsc(title)}" font-family="inherit">`;
+ svg+=`<rect class="calc-chart-bg" x="1" y="1" width="878" height="354" rx="6" fill="#ffffff" stroke="#c3d0df"/>`;
+ svg+=`<text class="calc-chart-label" x="24" y="26" font-size="14" font-weight="700" fill="#18364e">${ppSchEsc(title)}</text>`;
+ svg+=`<text class="calc-chart-axis" x="856" y="26" text-anchor="end" font-size="11.5" fill="#415870">E_in=${ppSchNum(exInMW,1)} MW · N=${ppSchNum(netMW,1)} MW · ΣI=${ppSchNum(lossMW,1)} MW · η_ex=${ppSchNum(r.exergy.etaEx*100,1)}%</text>`;
+ svg+=`<line class="calc-chart-grid" x1="16" y1="36" x2="864" y2="36" stroke="#dde5ef"/>`;
+ // Stacked Grassmann bar (Net work + component destructions)
+ const segs=[{label:t('pp.exergy.netWork'),mw:Math.max(0,netMW),share:Math.max(0,netMW/totalSeg),color:'#2c7a5b'},...comps.filter(c=>c.lossMW>0).map(c=>({label:c.label,mw:c.lossMW,share:c.lossMW/totalSeg,color:c.color}))];
+ let curX=barX;
+ for(const seg of segs){
+  const w=seg.mw/totalSeg*barW;if(w<=0.3)continue;
+  svg+=`<rect x="${curX.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="${barH}" fill="${seg.color}" stroke="#ffffff" stroke-width="0.8"><title>${ppSchEsc(`${seg.label}: ${ppSchNum(seg.mw,2)} MW (${ppSchNum(seg.share*100,1)}%)`)}</title></rect>`;
+  if(w>44)svg+=`<text x="${(curX+w/2).toFixed(1)}" y="${barY+23}" text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">${ppSchNum(seg.share*100,1)}%</text>`;
+  curX+=w;
+ }
+ svg+=`<rect x="${barX}" y="${barY+52}" width="12" height="10" rx="2" fill="#2c7a5b"/>`;
+ svg+=`<text class="calc-chart-axis" x="${barX+18}" y="${barY+61}" font-size="10.5" fill="#415870">${ppSchEsc(t('pp.exergy.netWork'))} (${ppSchNum(netMW/totalSeg*100,1)}%)</text>`;
+ // Ranked horizontal bars for component exergy destruction
+ const maxLoss=Math.max(...comps.map(c=>c.lossMW),1e-9);
+ const listX=252,listMaxW=456,rowY0=132,rowStep=23;
+ svg+=`<line class="calc-chart-grid" x1="${listX}" y1="${rowY0-6}" x2="${listX}" y2="${rowY0+comps.length*rowStep-4}" stroke="#a5bad4"/>`;
+ comps.forEach((c,i)=>{
+  const y=rowY0+i*rowStep,w=c.lossMW/maxLoss*listMaxW;
+  svg+=`<text class="calc-chart-label" x="${listX-10}" y="${y+13}" text-anchor="end" font-size="11" fill="#18364e">${ppSchEsc(c.label)}</text>`;
+  svg+=`<rect x="${listX}" y="${y+2}" width="${Math.max(w,1).toFixed(1)}" height="14" rx="2" fill="${c.color}"/>`;
+  svg+=`<text class="calc-chart-axis" x="${(listX+Math.max(w,1)+8).toFixed(1)}" y="${y+13}" font-size="10.5" fill="#415870">${ppSchNum(c.lossMW,1)} MW (${ppSchNum(c.share*100,1)}%)</text>`;
+ });
+ svg+=`</svg>`;
+ return svg;
+}

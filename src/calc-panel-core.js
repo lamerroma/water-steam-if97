@@ -10,6 +10,19 @@ export function calcPanelCheck(cfg,calc,values){
  for(const k of calcPanelVisible(cfg,calc,values)){const [id,, ,opts]=cfg.fields[k];if(!opts&&!Number.isFinite(values[k]))return {field:id};}
  return null;
 }
+// Compare variant result rows (B) against pinned baseline rows (A).
+// Returns [{key, unit, base, value, delta, pct}] with pct === null when |base| <= 1e-12 or non-finite.
+export function calcPanelDiffRows(rows,baseRows){
+ const map=new Map();
+ for(const [k,v] of baseRows||[])if(!map.has(k))map.set(k,v);
+ return (rows||[]).map(([key,value,unit])=>{
+  const base=map.has(key)?map.get(key):null;
+  const bothNum=typeof base==='number'&&Number.isFinite(base)&&typeof value==='number'&&Number.isFinite(value);
+  const delta=bothNum?value-base:null;
+  const pct=bothNum&&Math.abs(base)>1e-12?(delta/Math.abs(base))*100:null;
+  return {key,unit,base,value,delta,pct};
+ });
+}
 // Simple line chart: series [{label, color, points:[[x,y]], dash?}], axis captions.
 // Inline fills keep exported SVG and HTML reports readable on a white background,
 // while CSS classes allow the dark theme to restyle on-screen plots cleanly.

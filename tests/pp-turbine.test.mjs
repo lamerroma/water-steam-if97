@@ -81,7 +81,7 @@ test('Cooling tower: Merkel number grows with closer approach; operating-line ch
 });
 
 import {ppsScheme} from '../src/pp-scheme.js';
-import {ppSchemeDiagramSVG} from '../src/pp-scheme-svg.js';
+import {ppSchemeDiagramSVG,ppExergyChartSVG} from '../src/pp-scheme-svg.js';
 import {createTranslator} from '../src/i18n.js';
 const ppsK1000={template:'k1000',p0:5.88,x0:.995,pRh:1.2,Trh:523.15,pk:.004,power:1e6,etaHP:.82,etaLP:.85};
 const ppsK220={template:'k220',p0:4.32,x0:.995,pRh:.35,Trh:513.15,pk:.0035,power:2.2e5,etaHP:.82,etaLP:.85};
@@ -133,4 +133,14 @@ test('All five templates close First- and Second-Law exergy balances and render 
  // Escaping check on template title.
  const escaped=ppSchemeDiagramSVG(k220,k=>k.startsWith('pp.calc.')?'<X&Y>':enTr.t(k));
  assert.ok(escaped.includes('&lt;X&amp;Y&gt;')&&!escaped.includes('<X&Y>'));
+ // Grassmann exergy balance SVG check for all templates, escaping and missing exergy.
+ for(const cfg of [ppsK1000,ppsK220,ppsK1000_1500,ppsAp1000,ppsK300]){
+  const r=ppsScheme(cfg),exEn=ppExergyChartSVG(r,(k,p)=>enTr.t(k,p));
+  assert.match(exEn,/^<svg[^>]+viewBox="0 0 880 356"/);
+  assert.doesNotMatch(exEn,/[а-яіїєґ]{3,}/i,cfg.template+' EN exergy SVG Cyrillic leak');
+  assert.match(ppExergyChartSVG(r,(k,p)=>ukTr.t(k,p)),/^<svg[^>]+viewBox/);
+ }
+ const exEsc=ppExergyChartSVG(k220,k=>k==='pp.exergy.condenser'?'<C&D>':enTr.t(k));
+ assert.ok(exEsc.includes('&lt;C&amp;D&gt;')&&!exEsc.includes('<C&D>'));
+ assert.equal(ppExergyChartSVG({}),'');
 });

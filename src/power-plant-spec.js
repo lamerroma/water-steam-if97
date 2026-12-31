@@ -3,7 +3,7 @@ import {ppcHrsg,ppcCombined,ppcSteamGenerator} from './pp-ccgt.js';
 import {ppdHeatingGraph,ppdChpTurbine} from './pp-chp.js';
 import {ppkCondenser,ppkCoolingTower} from './pp-condenser.js';
 import {ppsScheme} from './pp-scheme.js';
-import {ppSchemeDiagramSVG} from './pp-scheme-svg.js';
+import {ppSchemeDiagramSVG,ppExergyChartSVG} from './pp-scheme-svg.js';
 import {PPN_DECAY_MODELS,PPN_PZR_MODES,PPN_CHEM_MODES,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry,ppnXenon,ppnNaturalCirc} from './pp-nuclear.js';
 import {calcPanelLineChart} from './calc-panel-core.js';
 // Pure (DOM-free) power-plant specification shared by the UI panel and report engine.
@@ -60,7 +60,7 @@ function ppSpecSchemeResult(r,t){
   rows:r.exergy.components.map(c=>['pp.exergy.'+c.id,c.loss*kgs/1e3,c.share*100])}];
  const svg=ppSchemeDiagramSVG(r,t);
  const hsSvg=calcPanelLineChart({series:[{label:t('pp.chart.expansion'),color:'#365e90',points:r.line}],xLabel:t('pp.chart.s'),yLabel:t('pp.chart.h'),yFromZero:false});
- const extraSvgs=[{title:'pp.chart.hsExpansion',suffix:'hs',svg:hsSvg}];
+ const extraSvgs=[{title:'pp.exergy.chartTitle',suffix:'exergy',svg:ppExergyChartSVG(r,t)},{title:'pp.chart.hsExpansion',suffix:'hs',svg:hsSvg}];
  return {rows,table,extraTables,svg,extraSvgs,notes:[...r.notes,'pp.note.scheme']};
 }
 export const PP_CALCS={

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {initialize} from '../src/engine.js';
 import {createTranslator} from '../src/i18n.js';
 import {CH_PANEL,CH_FIELDS,CH_CALCS} from '../src/channel-th-ui.js';
-import {calcPanelValues,calcPanelVisible,calcPanelCheck,calcPanelLineChart} from '../src/calc-panel-ui.js';
+import {calcPanelValues,calcPanelVisible,calcPanelCheck,calcPanelLineChart,calcPanelDiffRows} from '../src/calc-panel-ui.js';
 import {readWorkspace} from '../src/workspace.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const catalogs=Object.fromEntries(['uk','en'].map(l=>[l,JSON.parse(fs.readFileSync(new URL(`../src/locales/${l}.json`,import.meta.url),'utf8'))]));
@@ -61,4 +61,20 @@ test('Fuel-rod calc, bundle fields, workspace acceptance and English zero-Cyrill
    assert.ok(spec.run(values,(k,p)=>enTr.t(k,p)).rows.length>3,calc+' '+pr.label);
   }
  }
+});
+test('Coupled-pin UI output and calcPanelDiffRows baseline comparison',()=>{
+ const cp=CH_CALCS['coupled-pin'].run(calcPanelValues(CH_PANEL,'coupled-pin',defaults));
+ assert.equal((cp.svg.match(/<path /g)||[]).length,3);
+ assert.ok(cp.table.rows.length>=15);
+ assert.ok(!calcPanelVisible(CH_PANEL,'coupled-pin',{...defaults,shape:'uniform'}).includes('pinLe'));
+ assert.ok(calcPanelVisible(CH_PANEL,'coupled-pin',defaults).includes('pinLe'));
+ assert.ok(!calcPanelVisible(CH_PANEL,'coupled-pin',{...defaults,gridCount:'0'}).includes('gridK'));
+ const base=[['k.a',100,'MW'],['k.b',0,'K'],['k.c',-50,'°C'],['k.str','ok','']];
+ const cur=[['k.a',120,'MW'],['k.b',5,'K'],['k.c',-40,'°C'],['k.str','new',''],['k.extra',7,'']];
+ const diff=calcPanelDiffRows(cur,base);
+ assert.deepEqual(diff[0],{key:'k.a',unit:'MW',base:100,value:120,delta:20,pct:20});
+ assert.deepEqual(diff[1],{key:'k.b',unit:'K',base:0,value:5,delta:5,pct:null});
+ assert.deepEqual(diff[2],{key:'k.c',unit:'°C',base:-50,value:-40,delta:10,pct:20});
+ assert.deepEqual(diff[3],{key:'k.str',unit:'',base:'ok',value:'new',delta:null,pct:null});
+ assert.deepEqual(diff[4],{key:'k.extra',unit:'',base:null,value:7,delta:null,pct:null});
 });

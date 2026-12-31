@@ -121,3 +121,20 @@ test('report renders Stage 4 xenon and natural-circulation blocks cleanly',()=>{
   if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
  }
 });
+test('report embeds Stage 5 coupled-pin chart and AP1000 Grassmann exergy SVG',()=>{
+ const report=readStudyReport({author:'ONPU',entries:[
+  {kind:'channel',model:'IF97',title:'2D pin',comment:'',input:{'ch-calc':'coupled-pin','ch-pinGeom':'triangular','ch-pinP':'15.7','ch-pinTin':'290','ch-pinG':'3500','ch-chfMethod':'bezrukov-astakhov'}},
+  {kind:'power-plant',model:'IF97',title:'AP1000',comment:'',input:{'pp-calc':'ap1000'}}
+ ]});
+ for(const lang of ['uk','en']){
+  const tr=createTranslator(catalogs,lang);
+  const html=studyReportHTML('Stage 5',report,{language:lang,translate:(k,p)=>tr.t(k,p)});
+  assert.ok((html.match(/<svg viewBox=/g)||[]).length>=4);
+  assert.ok(html.includes(lang==='en'?'Peak fuel centerline temperature':'Максимальна температура палива'));
+  assert.ok(html.includes(lang==='en'?'Exergy balance chart':'Діаграма ексергетичного балансу'));
+  assert.ok(!/\bpp\.exergy\.\w+/.test(html));
+  assert.ok(!/\bch\.r\.\w+/.test(html));
+  assert.ok(html.includes("default-src 'none'"));
+  if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
+ }
+});
