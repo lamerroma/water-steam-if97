@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {initialize,calculate} from '../src/engine.js';
-import {ppnDecayFraction,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry,ppnXenon,ppnNaturalCirc} from '../src/pp-nuclear.js';
+import {ppnDecayFraction,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry,ppnXenon,ppnNaturalCirc,ppnContainment,ppnHydroAccum,ppnSamarium} from '../src/pp-nuclear.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const close=(a,b,rel=1e-4)=>assert.ok(Math.abs(a-b)<=rel*Math.max(1,Math.abs(b)),`${a} vs ${b}`);
 const integrate=(model,P0,T0,opts,a,b)=>{
@@ -77,4 +77,41 @@ test('Natural circulation: VVER-1000/440/AP1000 force balance and boiling limit'
  const boil=ppnNaturalCirc({p:15.7,Tcold:558.15,dH:7.5,Gnom:17600,dpNom:.65,Qcore:1000});
  assert.equal(boil.boiling,true);assert.ok(boil.notes.includes('pp.note.ncBoiling'));
  assert.throws(()=>ppnNaturalCirc({p:15.7,Tcold:620,dH:7.5,Gnom:17600,dpNom:.65,Qcore:60}),/ncSubcooled/);
+});
+test('Containment LOCA: adiabatic peak, spray mitigation, over-design note and validation',()=>{
+ const base=ppnContainment({Vc:60000,m1:250000,p1:15.7,T1:578.15,p0:.101325,T0:303.15,rh0:.5,QaddGJ:0,mSpray:0,Tspray:313.15,pDesign:.5});
+ close(base.cur.pTot,.4280,.005);close(base.cur.T-273.15,132.93,.005);
+ assert.ok(base.cur.balanceRel<1e-9);assert.ok(base.margin>0&&!base.notes.includes('pp.note.cntOverDesign'));
+ const spr=ppnContainment({Vc:60000,m1:250000,p1:15.7,T1:578.15,p0:.101325,T0:303.15,rh0:.5,QaddGJ:0,mSpray:300000,Tspray:313.15,pDesign:.5});
+ assert.ok(spr.cur.pTot<base.cur.pTot&&spr.cur.T<base.cur.T&&spr.dpSpray>.1);
+ const over=ppnContainment({Vc:60000,m1:250000,p1:15.7,T1:578.15,p0:.101325,T0:303.15,rh0:.5,QaddGJ:50,mSpray:0,Tspray:313.15,pDesign:.5});
+ assert.ok(over.cur.pTot>.5&&over.notes.includes('pp.note.cntOverDesign'));
+ assert.throws(()=>ppnContainment({p1:15.7,T1:630}),/cntSubcooled/);
+ assert.throws(()=>ppnContainment({Vc:200,m1:250000}),/cntVolume/);
+});
+test('ECCS hydroaccumulator / SIT: full empty, partial blowdown, polytropic bounds and AP1000',()=>{
+ const full=ppnHydroAccum({tanks:4,Vtot:60,Vw0:50,p0:5.9,T0:328.15,pRcs:.4,n:1.2,dLine:.279,Kline:25});
+ assert.equal(full.main.empty,true);close(full.main.pEmpty,.6872,.002);close(full.vInjTotal,200,1e-6);
+ close(full.main.tBlowdown,98.07,.01);assert.ok(full.notes.includes('pp.note.haEmpty'));
+ const mid=ppnHydroAccum({tanks:4,Vtot:60,Vw0:50,p0:5.9,T0:328.15,pRcs:1.5,n:1.2,dLine:.279,Kline:25});
+ assert.equal(mid.main.empty,false);close(mid.main.Vinj,21.31,.01);
+ assert.ok(mid.iso.Vinj>mid.main.Vinj&&mid.main.Vinj>mid.isen.Vinj);
+ assert.ok(mid.iso.tBlowdown>mid.main.tBlowdown&&mid.main.tBlowdown>mid.isen.tBlowdown);
+ const ap=ppnHydroAccum({tanks:2,Vtot:56.6,Vw0:48.1,p0:4.93,T0:322.15,pRcs:.4,n:1.2,dLine:.25,Kline:25});
+ assert.equal(ap.main.empty,true);close(ap.vInjTotal,96.2,.01);
+ assert.throws(()=>ppnHydroAccum({p0:5.9,pRcs:6.0}),/backPressure/);
+});
+test('Samarium-149 poisoning: flux-independent equilibrium, scram build-up, 50% step peak and degenerate case',()=>{
+ const scram=ppnSamarium({phi0:3e13,powerFinalPct:0,sigmaSm4:4.1,sfSa:.6,hours:240});
+ close(scram.rhoEq0,.6426,.001);close(scram.rhoInf,.8605,.001);close(scram.deltaRhoMax,.2179,.002);
+ assert.ok(scram.t90H>170&&scram.t90H<185&&scram.notes.includes('pp.note.smShutdown'));
+ assert.ok(scram.rhoEndPct>scram.rhoEq0&&scram.rhoEndPct<scram.rhoInf);
+ const step50=ppnSamarium({phi0:3e13,powerFinalPct:50,sigmaSm4:4.1,sfSa:.6,hours:720});
+ assert.ok(step50.tPeakH>0&&step50.rhoMaxPct>step50.rhoEq0&&step50.rhoMaxPct<scram.rhoInf);
+ const stepUp=ppnSamarium({phi0:3e13,powerFinalPct:120,sigmaSm4:4.1,sfSa:.6,hours:240});
+ assert.equal(stepUp.tPeakH,null);assert.ok(stepUp.rhoEndPct<stepUp.rhoEq0);
+ // Degenerate case: mu1 === lambda_Pm => phi1 = lambda_Pm / sigmaSm.
+ const phiDeg=(Math.LN2/(53.08*3600))/4.1e-20;
+ const deg=ppnSamarium({phi0:1e14,powerFinalPct:100*phiDeg/1e14,sigmaSm4:4.1,sfSa:.6,hours:240});
+ assert.ok(Number.isFinite(deg.rhoMaxPct)&&deg.rhoMaxPct>deg.rhoEq0);
 });

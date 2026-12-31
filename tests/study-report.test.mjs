@@ -138,3 +138,23 @@ test('report embeds Stage 5 coupled-pin chart and AP1000 Grassmann exergy SVG',(
   if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
  }
 });
+test('report embeds Stage 6 HPH, containment, hydroaccumulator and samarium blocks cleanly',()=>{
+ const report=readStudyReport({author:'ONPU',entries:[
+  {kind:'power-plant',model:'IF97',title:'HPH-7',comment:'',input:{'pp-calc':'hph-design'}},
+  {kind:'power-plant',model:'IF97',title:'LOCA',comment:'',input:{'pp-calc':'containment'}},
+  {kind:'power-plant',model:'IF97',title:'SIT',comment:'',input:{'pp-calc':'hydroaccum'}},
+  {kind:'power-plant',model:'IF97',title:'Sm-149',comment:'',input:{'pp-calc':'samarium'}}
+ ]});
+ for(const lang of ['uk','en']){
+  const tr=createTranslator(catalogs,lang);
+  const html=studyReportHTML('Stage 6',report,{language:lang,translate:(k,p)=>tr.t(k,p)});
+  assert.ok((html.match(/<svg viewBox=/g)||[]).length>=4);
+  assert.ok(html.includes(lang==='en'?'Total heat-transfer area':'Сумарна площа теплообміну'));
+  assert.ok(html.includes(lang==='en'?'Equilibrium pressure':'Рівноважний тиск'));
+  assert.ok(html.includes(lang==='en'?'Empty-tank pressure':'Тиск при повному спорожненні'));
+  assert.ok(html.includes(lang==='en'?'Asymptotic poisoning':'Асимптотичне отруєння'));
+  assert.ok(!/\bpp\.(?:r|c|zone|u)\.\w+/.test(html));
+  assert.ok(html.includes("default-src 'none'"));
+  if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
+ }
+});

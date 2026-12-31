@@ -72,3 +72,52 @@ export function ppcSteamGenerator({p1=15.7,T1in=593.15,T1out=563.15,primaryFlow=
  const primary=[[0,T1out],[Qeco,Tp],[Q,T1in]],secondary=[[0,Tfw],[Qeco,Ts],[Q,Ts]];
  return {Q,D,Gfw,Ts,Tp,dHot,dPinch,dCold,Qeco,Qev,lmEco,lmEv,UA,area:U>0?UA/U:null,lmtd:Q/UA,primary,secondary,notes:[]};
 }
+
+export const PPC_HPH_MODES=['superheated','wet'];
+
+// 3-zone closed high-pressure feedwater heater (desuperheating / condensing / drain-cooling)
+// per HEI Closed Feedwater Heaters Standard & Ryzhkin (1987).
+// Units: p MPa, T K, Gfw kg/s, Q kW, U kW/(m²·K), area m².
+export function ppcHphDesign({steamMode='superheated',pSteam=3.9,Tsteam=588.15,xSteam=.94,pFw=28,Gfw=240,TfwIn=478.15,ttd=-1.5,dca=6,Uds=.8,Ucond=4.2,Udc=2.0}={}){
+ if(!PPC_HPH_MODES.includes(steamMode))throw Error('pp.error.method');
+ for(const [k,v] of [['pressure',pSteam],['pressure',pFw],['massFlow',Gfw],['temperature',TfwIn],['coefficient',dca],['coefficient',Ucond],['coefficient',Udc]])ppcPositive(k,v);
+ if(pSteam>=22.064)throw Error('pp.error.supercritical');
+ if(pFw>100)throw Error('pp.error.pressure');
+ if(TfwIn<=273.15)throw Error('pp.error.temperature');
+ const stL=ppcState('px',pSteam,0),stV=ppcState('px',pSteam,1),Ts=stL.T;
+ let stIn;
+ if(steamMode==='superheated'){
+  ppcPositive('coefficient',Uds);
+  if(!Number.isFinite(Tsteam)||!(Tsteam>Ts+.5))throw Error('pp.error.steamT');
+  stIn=ppcState('pt',pSteam,Tsteam);
+ }else{
+  if(!Number.isFinite(xSteam)||!(xSteam>0&&xSteam<=1))throw Error('pp.error.coefficient');
+  if(!Number.isFinite(ttd)||!(ttd>0))throw Error('pp.error.pinchNegative');
+  stIn=ppcState('px',pSteam,xSteam);
+ }
+ if(!Number.isFinite(ttd))throw Error('pp.error.pinchNegative');
+ const TdrOut=TfwIn+dca,TfwOut=Ts-ttd;
+ if(!(TdrOut<Ts-.1)||!(TfwOut>TfwIn+.5))throw Error('pp.error.feedT');
+ if(!(TfwOut<stIn.T-.5))throw Error('pp.error.pinchNegative');
+ const fwIn=ppcState('pt',pFw,TfwIn),fwOut=ppcState('pt',pFw,TfwOut),drOut=ppcState('pt',pSteam,TdrOut);
+ const Q=Gfw*(fwOut.h-fwIn.h),Ds=Q/(stIn.h-drOut.h);
+ const Qds=steamMode==='superheated'?Ds*(stIn.h-stV.h):0;
+ const Qcond=Ds*((steamMode==='superheated'?stV.h:stIn.h)-stL.h);
+ const Qdc=Ds*(stL.h-drOut.h);
+ const fw1=ppcState('ph',pFw,fwIn.h+Qdc/Gfw),fw2=ppcState('ph',pFw,fwIn.h+(Qdc+Qcond)/Gfw);
+ const dCold=TdrOut-TfwIn,dMid=Ts-fw1.T,dPinch=Ts-fw2.T,dHot=stIn.T-TfwOut;
+ if(!(dCold>0&&dMid>0&&dPinch>0&&dHot>0))throw Error('pp.error.pinchNegative');
+ const lmtdDc=ppcLmtd(dMid,dCold),Adc=Qdc/(Udc*lmtdDc);
+ const lmtdCond=ppcLmtd(dMid,dPinch),Acond=Qcond/(Ucond*lmtdCond);
+ const lmtdDs=Qds>0?ppcLmtd(dHot,dPinch):null,Ads=Qds>0?Qds/(Uds*lmtdDs):0;
+ const Atot=Adc+Acond+Ads,UA=Qdc/lmtdDc+Qcond/lmtdCond+(Qds>0?Qds/lmtdDs:0),lmtdEff=Q/UA;
+ const hot=[[0,TdrOut],[Qdc,Ts],[Qdc+Qcond,Ts],...(Qds>0?[[Q,stIn.T]]:[])];
+ const cold=[[0,TfwIn],[Qdc,fw1.T],[Qdc+Qcond,fw2.T],...(Qds>0?[[Q,TfwOut]]:[])];
+ const zones=[
+  {id:'dc',Q:Qdc,share:Qdc/Q,lmtd:lmtdDc,U:Udc,area:Adc,areaShare:Adc/Atot},
+  {id:'cond',Q:Qcond,share:Qcond/Q,lmtd:lmtdCond,U:Ucond,area:Acond,areaShare:Acond/Atot},
+  ...(Qds>0?[{id:'ds',Q:Qds,share:Qds/Q,lmtd:lmtdDs,U:Uds,area:Ads,areaShare:Ads/Atot}]:[])
+ ];
+ const notes=['pp.note.hphDesign',...(ttd<0?['pp.note.hphNegTtd']:[])];
+ return {steamMode,pSteam,pFw,Ts,TfwIn,TfwOut,TdrOut,TsteamIn:stIn.T,ttd,dca,Q,Ds,Qds,Qcond,Qdc,dCold,dMid,dPinch,dHot,lmtdDc,lmtdCond,lmtdDs,Adc,Acond,Ads,Atot,UA,lmtdEff,hot,cold,zones,notes};
+}

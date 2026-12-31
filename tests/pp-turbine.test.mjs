@@ -31,7 +31,7 @@ test('Baumann: a = 0 reproduces the uncorrected line; moisture lowers the effici
  const wet=pptBaumann({...base,a:1});assert.ok(wet.work<wet.workDry&&wet.xk>wet.xks);close(wet.etaOverall,wet.work/wet.Hs,1e-12);
  const sh=pptBaumann({p0:9,T0:808.15,pk:1,eta:.85,a:1,steps:20});close(sh.work,sh.workDry,1e-9);
 });
-import {ppcHrsg,ppcCombined,ppcSteamGenerator} from '../src/pp-ccgt.js';
+import {ppcHrsg,ppcCombined,ppcSteamGenerator,ppcHphDesign} from '../src/pp-ccgt.js';
 test('HRSG: pinch definition, energy balances on gas and water sides',()=>{
  const h=ppcHrsg({gasFlow:500,gasT:873.15,cpGas:1.1,p:8,steamT:813.15,feedT:333.15,pinch:10,approach:5});
  close(h.Tpinch-h.Ts,10,1e-9);close(h.Q,500*1.1*(873.15-h.stackT),1e-6);close(h.Qsh+h.Qev,500*1.1*(873.15-h.Tpinch),1e-6);
@@ -47,6 +47,16 @@ test('VVER-1000 steam generator: about 750 MW and 1470 t/h',()=>{
  const r=ppcSteamGenerator({p1:15.7,T1in:593.15,T1out:563.15,primaryFlow:4400,p2:6.27,Tfw:493.15,x2:.998,blowdown:.005,U:5});
  close(r.Q,750e3,25e3);close(r.D*3.6,1460,60);close(r.Qeco+r.Qev,r.Q,1e-6);assert.ok(r.dPinch>0&&r.dPinch<r.dHot&&r.dPinch<r.dCold);close(r.area,r.UA/5,1e-9);
  assert.throws(()=>ppcSteamGenerator({T1in:553.15,T1out:548.15}),/pinchNegative/);
+});
+test('3-zone HPH thermal design: K-300 superheated, VVER-1000 wet and pinch guards',()=>{
+ const k300=ppcHphDesign({steamMode:'superheated',pSteam:3.9,Tsteam:588.15,pFw:28,Gfw:240,TfwIn:478.15,ttd:-1.5,dca:6,Uds:.8,Ucond:4.2,Udc:2.0});
+ close(k300.Qds+k300.Qcond+k300.Qdc,k300.Q,1e-6);
+ close(k300.Atot,1097,2);assert.equal(k300.zones.length,3);assert.ok(k300.notes.includes('pp.note.hphNegTtd'));
+ const vver=ppcHphDesign({steamMode:'wet',pSteam:2.8,xSteam:.94,pFw:8.5,Gfw:770,TfwIn:473.15,ttd:3,dca:10,Ucond:4.2,Udc:2.0});
+ assert.equal(vver.Qds,0);assert.equal(vver.zones.length,2);
+ close(vver.TfwOut-273.15,227.06,.05);close(vver.Atot,2012,5);
+ assert.throws(()=>ppcHphDesign({steamMode:'superheated',pSteam:3.9,Tsteam:588.15,pFw:28,Gfw:240,TfwIn:478.15,ttd:-30,dca:6}),/pinchNegative/);
+ assert.throws(()=>ppcHphDesign({steamMode:'wet',pSteam:2.8,xSteam:.94,ttd:-1}),/pinchNegative/);
 });
 import {ppdHeatingGraph,ppdChpTurbine} from '../src/pp-chp.js';
 test('Heating graph: design point, monotonic temperatures and the break point',()=>{
