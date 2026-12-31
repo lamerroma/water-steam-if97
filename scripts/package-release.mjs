@@ -10,12 +10,14 @@ const README=`Теплофізичний калькулятор
 =========================
 
 Як запустити:
-1. Розпакуйте цей архів у будь-яку папку.
-2. За наявності Python 3 виконайте в цій папці: python serve.py
-   (у Windows також можна: py -3 serve.py).
-3. Відкрийте http://localhost:8080/ і дочекайтеся статусу готовності офлайн.
-4. За бажанням установіть PWA через меню браузера. Після підготовки кешу можна
-   зупинити локальний сервер і відкрити цю ж адресу або встановлену програму офлайн.
+1. Windows (в один клік): двічі натисніть Start_Calculator.bat.
+   Скрипт запустить локальний сервер і відкриє браузер автоматично.
+   Якщо сервер уже запущено, він просто відкриє потрібну вкладку.
+2. Або вручну (будь-яка ОС з Python 3): виконайте python serve.py --open
+   (у Windows також можна: py -3 serve.py --open) або відкрийте http://localhost:8080/.
+3. Дочекайтеся статусу готовності офлайн. За бажанням установіть PWA через меню браузера.
+   Після підготовки кешу можна зупинити локальний сервер і відкрити програму офлайн.
+4. Детальні інструкції: LAB_INSTALL_UK.md (комп'ютерний клас) та KAES_GUIDE_UK.md (КАЕС, 143 «Атомна енергетика»).
 
 Для ht / fluids перед зупинкою сервера відкрийте «Теплообмін і гідравліка» →
 «Бібліотеки ht / fluids» і підготуйте окремий пакет (~32 МБ). Він також у цьому ZIP.
@@ -55,7 +57,7 @@ async function main(){
  const python=JSON.parse(await read('dist/assets/python-package.json'));
  names.push(...python.files.map(file=>file.url));
  const entries=await Promise.all(names.map(async name=>[name,await read('dist/'+name)]));
- for(const [name,source] of [['LICENSE','LICENSE'],['THIRD_PARTY_NOTICES.md','THIRD_PARTY_NOTICES.md'],['QUICK_START_UK.md','docs/QUICK_START_UK.md'],['PWA_UK.md','docs/PWA_UK.md'],['PWA_ARCHITECTURE_UK.md','docs/PWA_ARCHITECTURE_UK.md'],['CALCULATION_MODULES_UK.md','docs/CALCULATION_MODULES_UK.md'],['PYTHON_LIBRARIES_UK.md','docs/PYTHON_LIBRARIES_UK.md'],['LIBRARY_RECIPES_UK.md','docs/LIBRARY_RECIPES_UK.md'],['library-recipes/tank-example.json','docs/library-recipes/tank-example.json'],['library-recipes/contract.json','docs/library-recipes/contract.json'],['FLUIDS_PIPE_UK.md','docs/FLUIDS_PIPE_UK.md'],['serve.py','scripts/serve-pwa.py']])entries.push([name,await read(source)]);
+ for(const [name,source] of [['LICENSE','LICENSE'],['THIRD_PARTY_NOTICES.md','THIRD_PARTY_NOTICES.md'],['QUICK_START_UK.md','docs/QUICK_START_UK.md'],['LAB_INSTALL_UK.md','docs/LAB_INSTALL_UK.md'],['KAES_GUIDE_UK.md','docs/KAES_GUIDE_UK.md'],['PWA_UK.md','docs/PWA_UK.md'],['PWA_ARCHITECTURE_UK.md','docs/PWA_ARCHITECTURE_UK.md'],['CALCULATION_MODULES_UK.md','docs/CALCULATION_MODULES_UK.md'],['PYTHON_LIBRARIES_UK.md','docs/PYTHON_LIBRARIES_UK.md'],['LIBRARY_RECIPES_UK.md','docs/LIBRARY_RECIPES_UK.md'],['library-recipes/tank-example.json','docs/library-recipes/tank-example.json'],['library-recipes/contract.json','docs/library-recipes/contract.json'],['FLUIDS_PIPE_UK.md','docs/FLUIDS_PIPE_UK.md'],['serve.py','scripts/serve-pwa.py'],['Start_Calculator.bat','scripts/start-windows.bat']])entries.push([name,await read(source)]);
  entries.push(['README.txt',Buffer.from(README)],['BUILD_INFO.json',Buffer.from(JSON.stringify(build,null,2)+'\n')]);
  const zipPath=new URL('dist/water-steam-calculator.zip',root);
  await writeFile(zipPath,archive(entries));

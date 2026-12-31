@@ -19,7 +19,7 @@ export const TOOL_CATALOG={
   },
   "functions": {
     "status": "reference",
-    "aliases": "функції формули формула вираз таблиця функцій розширення ккд похідні pkw заломлення functions formula expression wsp watersteampro excel series range expansion efficiency derivative",
+    "aliases": "функції формули формула вираз таблиця функцій розширення ккд похідні pkw заломлення solve рівняння графік пресети functions formula expression wsp watersteampro excel series range expansion efficiency derivative solve equation plot preset",
     "legacy": null
   },
   "gases": {
@@ -104,12 +104,12 @@ export const TOOL_CATALOG={
   },
   "power-plant": {
     "status": "provisional",
-    "aliases": "турбіна сопло лаваля критичний тиск ступінь трикутники швидкостей u/cf лопатки ккд вологість баумана енергоблок тес аес пгу парогазова котел-утилізатор піч-точка t-q парогенератор ввер тец теплофікація температурний графік тепломережа конденсатор вакуум градирня меркеля теплова схема регенерація підігрівачі пвд пнд деаератор спп к-1000 к-300 turbine nozzle laval critical pressure stage velocity triangles blade efficiency moisture baumann power plant combined cycle hrsg pinch steam generator chp district heating condenser cooling tower merkel thermal scheme feedwater heaters deaerator",
+    "aliases": "турбіна сопло лаваля критичний тиск ступінь трикутники швидкостей u/cf лопатки ккд вологість баумана енергоблок тес аес пгу парогазова котел-утилізатор піч-точка t-q парогенератор ввер реактор пг тец теплофікація температурний графік тепломережа конденсатор вакуум градирня меркеля теплова схема регенерація підігрівачі пвд пнд деаератор спп к-1000 к-300 к-220-44 ввер-440 к-1000-60/1500 ap1000 ексергія залишкове тепловиділення ans-5.1 way-wigner басейн витримки закипання компенсатор тиску кт водно-хімічний режим ph борна кислота turbine nozzle laval critical pressure stage velocity triangles blade efficiency moisture baumann power plant combined cycle hrsg pinch steam generator chp district heating condenser cooling tower merkel thermal scheme feedwater heaters deaerator exergy vver-440 vver-1000 decay heat spent fuel pool boil-off pressurizer water chemistry boric acid ph",
     "legacy": null
   },
   "channel": {
     "status": "provisional",
-    "aliases": "двофазний потік паровміст об'ємний паровміст втрати тиску локхарт мартінеллі фрідель кипіння чен том єнс лоттес криза теплообміну ктп dnbr запас реактор твел канал парогенератор two-phase void fraction pressure drop lockhart martinelli friedel boiling chen thom jens lottes critical heat flux chf biasi zuber reactor channel",
+    "aliases": "двофазний потік паровміст об'ємний паровміст втрати тиску локхарт мартінеллі фрідель кипіння чен том єнс лоттес криза теплообміну ктп dnbr запас ввер аес реактор твел uo2 e110 безруков астахов w-3 tong saha-zuber levy критична течія moody henry-fauske loca розрив канал парогенератор two-phase void fraction pressure drop lockhart martinelli friedel boiling chen thom jens lottes critical heat flux chf biasi bezrukov w-3 tong saha-zuber levy zuber fuel rod uo2 critical flow choked flow moody henry-fauske loca reactor channel",
     "legacy": null
   },
   "exchanger": {
@@ -134,7 +134,7 @@ export const TOOL_CATALOG={
   },
   "study": {
     "status": "workflow",
-    "aliases": "звіт друк pdf результати report print export",
+    "aliases": "звіт протокол друк pdf результати report print export",
     "legacy": 22
   },
   "batch": {

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {initialize} from '../src/engine.js';
-import {chSaturation,chVoidFraction,chFrictionGradient,chChen,chBiasi,chZuber,chWallSuperheat,chHeatFluxShape,chChannel,CH_VOID_METHODS} from '../src/channel-th.js';
+import {chSaturation,chVoidFraction,chFrictionGradient,chChen,chBiasi,chZuber,chWallSuperheat,chHeatFluxShape,chChannel,CH_VOID_METHODS,chBundleGeometry,chBezrukovAstakhov,chW3,chSubcooledBoiling,chCladConductivity,chUo2Conductivity,chFuelRod,CH_UO2_TMELT,chCriticalFlow} from '../src/channel-th.js';
 import {readWorkspace,WORKSPACE_PANELS} from '../src/workspace.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const close=(a,b,rel=1e-6)=>assert.ok(Math.abs(a-b)<=rel*Math.abs(b),`${a} vs ${b}`);
@@ -54,4 +54,80 @@ test('Channel panel inputs are kept by the project workspace',()=>{
  const w=readWorkspace({active:'channel',panels:{channel:{inputs:{'ch-calc':'channel','ch-p':'7','ch-shape':'cosine','ch-frictionMethod':'friedel','ui-unit-ch-p':'bar'},calculated:true}}});
  assert.equal(w.panels.channel.inputs['ch-calc'],'channel');
  assert.throws(()=>readWorkspace({active:'channel',panels:{channel:{inputs:{'ch-calc':'evil'},calculated:false}}}),/Невідомий режим/);
+});
+test('Rod-bundle geometry: VVER-1000, VVER-440 triangular and AP1000 square lattices',()=>{
+ const v1000=chBundleGeometry({geometry:'triangular',rodD:.0091,pitch:.01275});
+ close(v1000.Dh,.0105978909,1e-6);
+ close(chBundleGeometry({geometry:'triangular',rodD:.0091,pitch:.0122}).Dh,.0089351193,1e-6);
+ close(chBundleGeometry({geometry:'square',rodD:.0095,pitch:.0126}).Dh,.0117778432,1e-6);
+ assert.throws(()=>chBundleGeometry({geometry:'triangular',rodD:.01,pitch:.01}),/ch.error.pitch/);
+ assert.throws(()=>chBundleGeometry({geometry:'unknown',D:.01}),/ch.error.method/);
+});
+test('Bundle CHF: Bezrukov–Astakhov (OKB Gidropress) and Westinghouse W-3 (Tong)',()=>{
+ const okb=chBezrukovAstakhov({p:15.7,G:3500,x:0});
+ close(okb.q,2.53197e6,1e-4);assert.deepEqual(okb.notes,[]);
+ assert.ok(chBezrukovAstakhov({p:15.7,G:3500,x:-.05}).q>okb.q);
+ assert.ok(chBezrukovAstakhov({p:15.7,G:3500,x:.1}).q<okb.q);
+ assert.deepEqual(chBezrukovAstakhov({p:18,G:500,x:.5}).notes,['ch.note.okbPressure','ch.note.okbMassFlux','ch.note.okbQuality']);
+ const s155=chSaturation(15.5);
+ const w3=chW3({p:15.5,G:3500,D:.0118,x:0,hin:s155.hl-300e3,sat:s155});
+ close(w3.q,2.22446e6,1e-4);assert.deepEqual(w3.notes,[]);
+ assert.deepEqual(chW3({p:4,G:1000,D:.025,x:.3}).notes,['ch.note.w3Pressure','ch.note.w3MassFlux','ch.note.w3Diameter','ch.note.w3Quality','ch.note.w3InletSaturated']);
+});
+test('Subcooled boiling Saha–Zuber OSV and Levy true vapor quality',()=>{
+ const s157=chSaturation(15.7);
+ // Exact continuity at Pe = 70000 (455/70000 === 0.0065).
+ const Gcont=70000*s157.kl/(s157.cpl*.01);
+ const th=chSubcooledBoiling({q:8e5,G:Gcont*(1-1e-9),D:.01,xe:-.02,sat:s157});
+ const hy=chSubcooledBoiling({q:8e5,G:Gcont*(1+1e-9),D:.01,xe:-.02,sat:s157});
+ assert.equal(th.regime,'thermal');assert.equal(hy.regime,'hydrodynamic');close(th.xd,hy.xd,1e-7);
+ const before=chSubcooledBoiling({q:8e5,G:3500,D:.0106,xe:th.xd-.05,sat:s157});
+ assert.equal(before.osv,false);assert.equal(before.xTrue,0);
+ const sub=chSubcooledBoiling({q:1.2e6,G:3500,D:.0106,xe:-.01,sat:s157});
+ assert.equal(sub.osv,true);assert.ok(sub.xTrue>0&&sub.xTrue<.05);
+ const hi=chSubcooledBoiling({q:8e5,G:3500,D:.0106,xe:.4,sat:s157});
+ assert.ok(hi.xTrue>=.4&&hi.xTrue<.41);
+});
+test('VVER-1000 bundle channel: Bezrukov–Astakhov, Saha–Zuber–Levy and spacer grids',()=>{
+ const base=chChannel({p:15.7,Tin:563.15,G:3500,geometry:'triangular',rodD:.0091,pitch:.01275,L:3.53,Le:4.1,qAvg:6e5,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',nodes:40});
+ const withGrids=chChannel({p:15.7,Tin:563.15,G:3500,geometry:'triangular',rodD:.0091,pitch:.01275,L:3.53,Le:4.1,qAvg:6e5,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:15,gridK:.8,nodes:40});
+ close(base.Dh,.0105978909,1e-6);
+ assert.ok(base.minDNBR>1);assert.ok(base.notes.includes('ch.note.subcooledVoid'));
+ assert.ok(withGrids.dpGrid>0);close(withGrids.dpTotal,base.dpTotal+withGrids.dpGrid,1e-6);
+ const w3ch=chChannel({p:15.5,Tin:563.15,G:3500,geometry:'square',rodD:.0095,pitch:.0126,L:3.66,qAvg:6e5,shape:'cosine',chfMethod:'w3',nodes:20});
+ assert.ok(w3ch.notes.includes('ch.note.w3Uniform'));
+ assert.throws(()=>chChannel({p:15.7,Tin:563.15,G:3500,D:.01,L:3,qAvg:5e5,gridCount:-1}),/ch.error.grid/);
+});
+test('Fuel rod radial conduction: analytical limit, Fink 2000 and VVER central hole',()=>{
+ // Exact analytical constant-k check (solid and hollow).
+ const solidK=chFuelRod({qLinear:20000,Tf:570,hCoolant:40000,dOut:.0091,cladThickness:.00065,gapH:6000,dPellet:.00757,dHole:0,cladConductivityFn:()=>20,uo2ConductivityFn:()=>3});
+ const rCo=.00455,rCi=.0039,rFo=.003785,rFi=.0007;
+ close(solidK.Tco,570+20000/(2*Math.PI*rCo*40000),1e-9);
+ close(solidK.dTclad,20000/(2*Math.PI*20)*Math.log(rCo/rCi),1e-9);
+ close(solidK.dTgap,20000/(2*Math.PI*rFo*6000),1e-9);
+ close(solidK.dTfuel,20000/(4*Math.PI*3),1e-9);
+ const hollowK=chFuelRod({qLinear:20000,Tf:570,hCoolant:40000,dOut:.0091,cladThickness:.00065,gapH:6000,dPellet:.00757,dHole:.0014,cladConductivityFn:()=>20,uo2ConductivityFn:()=>3});
+ const fHole=(rFo*rFo-rFi*rFi-2*rFi*rFi*Math.log(rFo/rFi))/(rFo*rFo-rFi*rFi);
+ close(hollowK.dTfuel,20000/(4*Math.PI*3)*fHole,1e-9);
+ // Fink 2000 spot checks and E110/Zry-4 conductivity.
+ close(chUo2Conductivity(600),5.140,1e-2);close(chUo2Conductivity(1000),3.467,1e-2);close(chUo2Conductivity(2000),2.061,1e-2);
+ assert.ok(chCladConductivity('e110',600)>15&&chCladConductivity('zry4',600)>12);
+ const vverSolid=chFuelRod({qLinear:17500,Tf:578.15,hCoolant:35000,dOut:.0091,cladThickness:.00065,gapH:6000,dPellet:.00757,dHole:0,cladMaterial:'e110',densityTD:.95});
+ const vverHole=chFuelRod({qLinear:17500,Tf:578.15,hCoolant:35000,dOut:.0091,cladThickness:.00065,gapH:6000,dPellet:.00757,dHole:.0014,cladMaterial:'e110',densityTD:.95});
+ assert.ok(vverHole.Tmax<vverSolid.Tmax);assert.ok(vverHole.meltingMargin>0&&vverHole.Tmelt===CH_UO2_TMELT);
+ const melt=chFuelRod({qLinear:65000,Tf:578.15,hCoolant:35000,dOut:.0091,cladThickness:.00065,gapH:6000,dPellet:.00757,dHole:0,cladMaterial:'e110',densityTD:.95});
+ assert.ok(melt.notes.includes('ch.note.fuelMelting'));
+ assert.throws(()=>chFuelRod({qLinear:17500,Tf:578.15,hCoolant:35000,dOut:.0091,cladThickness:.00065,gapH:6000,dPellet:.0085,dHole:0}),/ch.error.fuelGeometry/);
+});
+test('Critical two-phase flow: HEM, Moody (1965) and Henry–Fauske (1971)',()=>{
+ const sub=chCriticalFlow({inletKind:'subcooled',p0:15.7,T0:563.15,area:.01});
+ assert.ok(sub.hem.G>90000&&sub.moody.G>=sub.hem.G&&sub.henryFauske.G>sub.hem.G);
+ close(sub.mHem,sub.hem.G*.01,1e-9);close(sub.mMoody,sub.moody.G*.01,1e-9);close(sub.mHf,sub.henryFauske.G*.01,1e-9);
+ assert.ok(sub.henryFauske.N>0&&sub.henryFauske.N<1&&sub.hem.curve.length>50);
+ const tpLow=chCriticalFlow({inletKind:'two-phase',p0:7,x0:.05,area:.01});
+ assert.ok(tpLow.moody.G>tpLow.hem.G&&tpLow.henryFauske.G>tpLow.hem.G&&tpLow.moody.slip>1);
+ const tpMid=chCriticalFlow({inletKind:'two-phase',p0:7,x0:.5,area:.01});
+ assert.ok(tpMid.moody.G>tpMid.hem.G&&tpMid.hem.G<tpLow.hem.G&&tpMid.henryFauske.N===1);
+ assert.throws(()=>chCriticalFlow({inletKind:'subcooled',p0:7,T0:600,area:.01}),/inletSubcooled/);
+ assert.throws(()=>chCriticalFlow({inletKind:'two-phase',p0:7,x0:1.2,area:.01}),/quality/);
 });

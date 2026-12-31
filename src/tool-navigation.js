@@ -11,7 +11,7 @@ function initializeToolNavigation(){
  const tabs=[...document.querySelectorAll('[role=tab]')],tablist=document.querySelector('.tabs'),picker=$('section-select');
  const nav=document.createElement('section');nav.className='tool-navigation';nav.dataset.i18nIgnore='';nav.setAttribute('aria-label',uiTranslator.t('nav.tools'));
  nav.innerHTML='<div class="tool-group-bar"></div><label class="tool-group-picker"><span></span><select id="tool-group-select"></select></label><div class="tool-finder"><label class="tool-search"><span></span><input id="tool-search" type="search" autocomplete="off"></label><button id="tool-catalog-toggle" type="button" aria-expanded="false" aria-controls="tool-catalog"></button></div><div class="recent-tools"></div><p id="tool-search-status" role="status" hidden></p>';
- tablist.before(nav);let group=TOOL_GROUPS[0].id,recent=[];
+ tablist.before(nav);let group=TOOL_GROUPS[0].id,catalogFilter='all',recent=[];
  try{recent=recentTools(JSON.parse(localStorage.getItem('thermocalc-recent-tools')||'[]'),activeSection);}catch{}
  const title=action=>uiTranslator.t('tool.'+action+'.name');
  const mainScroll=$('calculator-view').parentElement,catalog=document.createElement('section');catalog.id='tool-catalog';catalog.className='tool-catalog';catalog.hidden=true;catalog.dataset.i18nIgnore='';
@@ -22,7 +22,10 @@ function initializeToolNavigation(){
  function matched(action){return toolSearchMatch($('tool-search').value,title(action)+' '+uiTranslator.t('tool.'+action+'.description'),action);}
  function renderCatalogue(){
   if(catalog.hidden)return;catalog.replaceChildren();const heading=document.createElement('h2');heading.textContent=uiTranslator.t('catalog.title');catalog.append(heading);
-  const query=$('tool-search').value.trim(),actions=query?tabs.map(t=>t.dataset.action).filter(matched):TOOL_GROUPS.find(g=>g.id===group).actions;
+  const filters=document.createElement('div');filters.className='catalog-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label',uiTranslator.t('catalog.group'));
+  for(const [id,labelKey] of [['all','catalog.all'],...TOOL_GROUPS.map(g=>[g.id,g.key])]){const fb=document.createElement('button');fb.type='button';fb.dataset.catalogFilter=id;fb.textContent=uiTranslator.t(labelKey);fb.setAttribute('aria-pressed',String(!$('tool-search').value.trim()&&catalogFilter===id));fb.onclick=()=>{catalogFilter=id;$('tool-search').value='';refresh();};filters.append(fb);}
+  catalog.append(filters);
+  const query=$('tool-search').value.trim(),actions=query?tabs.map(t=>t.dataset.action).filter(matched):catalogFilter==='all'?TOOL_GROUPS.flatMap(g=>g.actions):TOOL_GROUPS.find(g=>g.id===catalogFilter).actions;
   const info=document.createElement('p');info.textContent=uiTranslator.t('catalog.results',{count:actions.length});catalog.append(info);
   if(!actions.length){info.textContent=uiTranslator.t('catalog.empty');return;}
   const grid=document.createElement('div');grid.className='tool-card-grid';for(const action of actions){const card=document.createElement('button');card.type='button';card.dataset.catalogAction=action;card.className='tool-card';const name=document.createElement('strong'),description=document.createElement('span'),badge=document.createElement('small');name.textContent=title(action);description.textContent=uiTranslator.t('tool.'+action+'.description');badge.textContent=uiTranslator.t('catalog.status.'+TOOL_CATALOG[action].status);badge.className='method-badge '+TOOL_CATALOG[action].status;card.append(name,description,badge);card.onclick=()=>{catalog.hidden=true;$('tool-catalog-toggle').setAttribute('aria-expanded','false');$('tool-search').value='';openSection(action);refresh();const selected=document.querySelector('[role=tab][aria-selected=true]');(selected?.offsetParent?selected:picker).focus({preventScroll:true});};grid.append(card);}catalog.append(grid);

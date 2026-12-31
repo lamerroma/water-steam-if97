@@ -15,10 +15,59 @@ import {calculate} from './engine.js';
 import {turbine,flash,throttle} from './processes.js';
 import {compression,heatExchanger} from './engineering.js';
 import {pipeFlow,pipeHydraulics} from './flow.js';
+import {PP_PANEL} from './power-plant-spec.js';
+import {CH_PANEL} from './channel-th-spec.js';
+import {STEAM_SYS_FIELDS,STEAM_SYS_CALCS,steamSysValues,steamSysVisible,steamSysRun} from './steam-system-spec.js';
+import {calcPanelValues,calcPanelVisible,calcPanelCheck} from './calc-panel-core.js';
+import {evaluateFnProgram,fnSeriesChartSVG} from './water-functions.js';
+import {encodeShareLink} from './share-link.js';
+import {batchUnits} from './batch.js';
 export const reportEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function boundedText(v,max){if(typeof v!=='string'||v.length>max)throw Error('Некоректний текст навчального звіту.');return v;}
+function boundedText(v,max){if(typeof v!=='string'||v.length>max)throw Error('Некоректний текст звіту розрахунку.');return v;}
 const REMOVED_REPORT_KINDS=['npp','laboratory','coursework'];
+const PANEL_REPORT_KINDS=['power-plant','channel','steam-system','functions'];
+const REPORT_KEY_PREFIX=/^(?:pp|ch|steam|fn)\./;
 const canonicalStateModes=['pt','ph','ps','satp','satt','px','tx','hs','th','ts','prho','trho','pv','tv','pu','tu','us','vs','hv','uv'];
+function reportInterpolate(text,params){return String(text).replace(/\{([a-zA-Z][\w]*)\}/g,(m,name)=>params&&Object.prototype.hasOwnProperty.call(params,name)?String(params[name]):m);}
+function makeReportTranslator(options={}){
+ if(typeof options.translate==='function')return options.translate;
+ const dict=options.labels&&typeof options.labels==='object'?options.labels:globalThis.LOCALIZATION_CATALOGS?.[options.language||'uk'];
+ if(dict&&typeof dict==='object')return (key,params)=>Object.prototype.hasOwnProperty.call(dict,key)?reportInterpolate(dict[key],params):key;
+ return (key,params)=>reportInterpolate(key,params);
+}
+const REPORT_UNIT_EN={'МПа':'MPa','кПа':'kPa','Па':'Pa','кПа/м':'kPa/m','кг/с':'kg/s','кг/(м²·с)':'kg/(m²·s)','кг/м³':'kg/m³','т/год':'t/h','кВт':'kW','МВт':'MW','кВт/м²':'kW/m²','кВт/(м²·K)':'kW/(m²·K)','МВт/K':'MW/K','кДж/кг':'kJ/kg','кДж/(кг·K)':'kJ/(kg·K)','кг/(кВт·год)':'kg/(kW·h)','кДж/(кВт·год)':'kJ/(kW·h)','мН/м':'mN/m','мм':'mm','см²':'cm²','м':'m','м²':'m²','м³':'m³','м/с':'m/s','об/хв':'rpm','діб':'d','год':'h','г/кг':'g/kg','мг/кг':'mg/kg','МДж':'MJ','кДж':'kJ','кг':'kg','т':'t','ммоль/кг':'mmol/kg','кДж/моль':'kJ/mol'};
+const reportKeyText=(value,t,english=false)=>{if(typeof value!=='string')return value;if(REPORT_KEY_PREFIX.test(value))return t(value);return english&&Object.prototype.hasOwnProperty.call(REPORT_UNIT_EN,value)?REPORT_UNIT_EN[value]:value;};
+const reportFnMessage=(t,error)=>!error?'':error.code==='engine'?String(error.params?.message??''):t('fn.error.'+error.code,error.params);
+function panelRawFromInputs(fields,prefix,input,defaultsFallback=true){
+ const out={};
+ for(const [key,[id,,def,opts]] of Object.entries(fields)){
+  const full=prefix+'-'+id;
+  out[key]=Object.prototype.hasOwnProperty.call(input,full)?String(input[full]):defaultsFallback?(opts?opts[0][0]:String(def)):'';
+ }
+ return out;
+}
+export function reportEntryShareLink(entry,baseUrl){
+ if(typeof baseUrl!=='string'||!/^https?:\/\//.test(baseUrl)||!entry||entry.kind==='diagram')return null;
+ try{
+  let payload=null;
+  if(PANEL_REPORT_KINDS.includes(entry.kind))payload={module:entry.kind,inputs:entry.input,model:entry.model};
+  else if(entry.kind==='state'){
+   const mode=entry.input.mode,units=batchUnits(mode),isSat=mode.startsWith('sat');
+   payload={module:'general',form:{model:entry.model,mode,a:String(entry.input.a),b:isSat?'':String(entry.input.b),ua:units.a[0],ub:isSat?'':(units.b.includes('K')?'K':units.b[0])}};
+  }else if(entry.kind==='flow'&&entry.origin){
+   payload={module:'flow',inputs:entry.origin.inputs,model:entry.origin.model||entry.model};
+  }else if(entry.kind==='exchanger'){
+   const a=entry.input,inputs={};
+   for(const k of ['arrangement','hotIn','hotOut','coldIn','coldOut','heatKW','U'])if(a[k]!=null)inputs['hx-'+k]=String(a[k]);
+   payload={module:'exchanger',inputs,model:'IF97'};
+  }else if(entry.kind==='cycle'){
+   const a=entry.input,map={type:'cycle-kind',pLow:'cycle-low',pHigh:'cycle-high',pMid:'cycle-mid',Tmin:'cycle-tmin',Tmax:'cycle-tmax',Tmid:'cycle-tmid',etaT:'cycle-et',etaC:'cycle-ec',flow:'cycle-flow'},inputs={};
+   for(const [k,id] of Object.entries(map))if(a[k]!=null)inputs[id]=String(a[k]);
+   payload={module:'cycles',inputs,model:entry.model};
+  }
+  return payload?encodeShareLink(payload,baseUrl):null;
+ }catch{return null;}
+}
 export function readStudyReport(value){
  if(value==null)return {author:'',assignment:'',intro:'',entries:[]};
  if(!value||typeof value!=='object'||!Array.isArray(value.entries)||value.entries.length>20||JSON.stringify(value).length>1000000)throw Error('Звіт: максимум 20 блоків і 1 МБ.');
@@ -26,7 +75,7 @@ export function readStudyReport(value){
  for(const e of value.entries){
   // Reports saved before the learning section was removed may contain its blocks; drop them.
   if(REMOVED_REPORT_KINDS.includes(e?.kind))continue;
-  if(!e||!['rankine-sweep','cycle-comparison','custom-cycle','water-process','comparison','state','process','flow','diagram','cycle','exchanger','research'].includes(e.kind)||!(['water-process','custom-cycle','cycle-comparison'].includes(e.kind)?PROCESS_MODELS:WATER_MODELS).includes(e.model||'IF97'))throw Error('Некоректний блок звіту.');
+  if(!e||!['rankine-sweep','cycle-comparison','custom-cycle','water-process','comparison','state','process','flow','diagram','cycle','exchanger','research',...PANEL_REPORT_KINDS].includes(e.kind)||!(['water-process','custom-cycle','cycle-comparison'].includes(e.kind)?PROCESS_MODELS:WATER_MODELS).includes(e.model||'IF97'))throw Error('Некоректний блок звіту.');
   const entry={kind:e.kind,model:e.model||'IF97',title:boundedText(e.title??'',120),comment:boundedText(e.comment??'',3000)};
   if(e.kind==='diagram'){
    const image=boundedText(e.image,300000);if(!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(image))throw Error('Діаграма має бути PNG.');
@@ -35,7 +84,18 @@ export function readStudyReport(value){
    entry.image=image;entry.caption=boundedText(e.caption??'',2000);
   }else{
    if(!e.input||typeof e.input!=='object'||Array.isArray(e.input))throw Error('Немає входів блоку звіту.');
-   entry.input=e.kind==='rankine-sweep'?readRankineSweepInput(e.input):e.kind==='cycle-comparison'?readCycleComparisonInput(e.input):e.kind==='custom-cycle'?readCustomCycleInput(e.input):e.kind==='water-process'?readWaterProcessInput(e.input):e.kind==='comparison'?readStateComparison(e.input):JSON.parse(JSON.stringify(e.input));
+   if(PANEL_REPORT_KINDS.includes(e.kind)){
+    const checked=readWorkspace({active:e.kind,panels:{[e.kind]:{inputs:e.input,calculated:true,model:entry.model}}}).panels[e.kind];
+    entry.input=checked.inputs;
+    if(e.kind==='functions'){
+     const fnModel=entry.input['fn-model']||entry.model;
+     if(!['IF97','IAPWS-95'].includes(fnModel))throw Error('Невідома формуляція для функцій води й пари.');
+     if(!String(entry.input['fn-text']||'').trim())throw Error('Програма функцій порожня.');
+     entry.model=fnModel;
+    }else entry.model='IF97';
+   }else{
+    entry.input=e.kind==='rankine-sweep'?readRankineSweepInput(e.input):e.kind==='cycle-comparison'?readCycleComparisonInput(e.input):e.kind==='custom-cycle'?readCustomCycleInput(e.input):e.kind==='water-process'?readWaterProcessInput(e.input):e.kind==='comparison'?readStateComparison(e.input):JSON.parse(JSON.stringify(e.input));
+   }
    if(e.kind==='state'&&(!canonicalStateModes.includes(entry.input.mode)||!Number.isFinite(entry.input.a)||!Number.isFinite(entry.input.b)))throw Error('Некоректний стан звіту.');
    if(e.kind==='process'&&(!['turbine','flash','throttle','pump','compressor','heat-exchanger'].includes(entry.input.type)||!Array.isArray(entry.input.args)||!entry.input.args.every(Number.isFinite)))throw Error('Некоректний процес звіту.');
    if(e.kind==='flow'&&entry.input.fluidModel!=null)boundedText(entry.input.fluidModel,120);
@@ -48,8 +108,31 @@ export function readStudyReport(value){
  }
  return out;
 }
-export function evaluateReportEntry(e){
- const a=e.input;
+export function evaluateReportEntry(e,options={}){
+ const a=e.input,t=makeReportTranslator(options);
+ if(e.kind==='power-plant'||e.kind==='channel'){
+  const cfg=e.kind==='power-plant'?PP_PANEL:CH_PANEL,prefix=cfg.prefix,calc=a[prefix+'-calc']||Object.keys(cfg.calcs)[0];
+  if(!Object.hasOwn(cfg.calcs,calc))throw Error('Невідомий розрахунок панелі '+e.kind+'.');
+  const raw=panelRawFromInputs(cfg.fields,prefix,a),values=calcPanelValues(cfg,calc,raw),bad=calcPanelCheck(cfg,calc,values);
+  if(bad)throw Error(t(cfg.i18n+'.error.number',{field:t(cfg.i18n+'.f.'+bad.field)}));
+  const r=cfg.calcs[calc].run(values,t);
+  return {model:'IF97',calc,formulaKey:`${cfg.i18n}.formula.${calc}`,panelConfig:cfg,panelValues:values,rows:r.rows,table:r.table||null,extraTables:r.extraTables||[],svg:r.svg||'',extraSvgs:r.extraSvgs||[],notes:r.notes||[],states:[],input:a};
+ }
+ if(e.kind==='steam-system'){
+  const calc=a['steam-calc']||Object.keys(STEAM_SYS_CALCS)[0];
+  if(!Object.hasOwn(STEAM_SYS_CALCS,calc))throw Error('Невідомий розрахунок паросистем.');
+  const raw=panelRawFromInputs(STEAM_SYS_FIELDS,'steam',a),values=steamSysValues(calc,raw),visible=steamSysVisible(calc,values);
+  for(const k of visible){const [id,,,opts]=STEAM_SYS_FIELDS[k];if(!opts&&!Number.isFinite(values[k]))throw Error(t('steam.error.number',{field:t('steam.f.'+id)}));}
+  const r=steamSysRun(calc,values,t);
+  return {model:'IF97',calc,formulaKey:`steam.formula.${calc==='condensate-load'?'load.'+values.loadKind:calc}`,panelValues:values,rows:r.rows,notes:r.notes||[],states:[],input:a};
+ }
+ if(e.kind==='functions'){
+  const model=a['fn-model']||e.model||'IF97',text=String(a['fn-text']||'');
+  if(!['IF97','IAPWS-95'].includes(model))throw Error('Невідома формуляція для функцій води й пари.');
+  const fn=evaluateFnProgram(text,{model});
+  if(!fn.lines.length)throw Error('Програма функцій порожня.');
+  return {model:fn.model,fnResult:fn,rows:[],tables:[],notes:[],states:[],input:a};
+ }
  if(e.kind==='rankine-sweep'){const q=solveRankineSweep(a);return {rankineSweep:q,model:q.input.config.model,states:[],rows:[],tables:[rankineSweepTable(q)],notes:rankineSweepNotes(),input:q.input};}
  if(e.kind==='cycle-comparison'){const q=compareLibraryCycles(a);return {cycleComparison:q,model:q.results.map(r=>r.model).join(' / '),states:q.results.flatMap((r,i)=>r.states.map(s=>({...s,name:(i?'B:':'A:')+s.name}))),rows:[],tables:[cycleComparisonTable(q),...q.results.flatMap((r,i)=>rankineCycleTables(r).map(t=>({...t,title:(i?'B: ':'A: ')+t.title})))],notes:cycleComparisonNotes(q),input:q.input};}
  if(e.kind==='custom-cycle'){const q=solveCustomCycle(a,e.model);return {customCycle:q,model:q.model,states:q.states,rows:customCycleRows(q),notes:customCycleNotes(q),tables:customCycleTables(q),input:q.input};}
@@ -71,15 +154,62 @@ export function evaluateReportEntry(e){
  if(e.kind==='research'){const rows=researchSeries(a),keys=a.module==='exchanger'?['area','lmtd']:['netKW','efficiency','outletX'];return {states:[],rows:[],tables:[{headers:[a.parameter+' ['+researchUnit(a.parameter)+']',...keys.map(k=>k+' ['+researchUnit(k)+']'),'Status'],rows:rows.map(q=>[q.value,...keys.map(k=>q[k]??null),q.error||'OK'])}],model:solveStudyModule(a.module,a.base,a.model).model,notes:['Один параметр змінюється; інші входи та модель зафіксовані. Неприпустимі точки показано з причиною; лінія графіка на них розривається.'],input:a};}
  return {states:[],rows:[],notes:[],input:{}};
 }
-export function studyReportHTML(title,report,{language='uk',version='',build=''}={}){
+function panelReportInputRows(kind,r,tKey,english=false){
+ const isSteam=kind==='steam-system',fields=isSteam?STEAM_SYS_FIELDS:r.panelConfig.fields,i18n=isSteam?'steam':r.panelConfig.i18n;
+ const visible=isSteam?steamSysVisible(r.calc,r.panelValues):calcPanelVisible(r.panelConfig,r.calc,r.panelValues);
+ const rows=[[tKey(i18n+'.f.calc'),tKey(i18n+'.calc.'+r.calc),'']];
+ for(const k of visible){
+  const [id,unit,,opts]=fields[k],val=r.panelValues[k];
+  const shown=opts?reportKeyText(opts.find(([v])=>v===val)?.[1]??val,tKey,english):val;
+  rows.push([tKey(i18n+'.f.'+id),shown,reportKeyText(unit,tKey,english)]);
+ }
+ return rows;
+}
+function functionsReportBlockHTML(r,tKey,esc,num,t,english=false){
+ const lines=r.fnResult.lines,charts=[];
+ const body=lines.map(l=>{
+  const noteHTML=(l.notes||[]).map(n=>`<div class="fn-note">${esc(tKey('fn.note.'+n))}</div>`).join('');
+  if(l.error)return `<tr><td>${l.line}</td><td><code>${esc(l.source)}</code></td><td colspan="2">${esc(reportFnMessage(tKey,l.error))}</td></tr>`;
+  if(l.rows){
+   const au=reportKeyText(l.argumentUnit||'',tKey,english),vu=reportKeyText(l.unit||'',tKey,english);
+   const svg=fnSeriesChartSVG(l,{argUnit:au,valUnit:vu});if(svg)charts.push(svg);
+   const inner=l.rows.map(pt=>`<tr><td>${esc(num(pt.argument))}</td><td>${pt.error?esc(reportFnMessage(tKey,pt.error)):esc(num(pt.value))}</td></tr>`).join('');
+   return `<tr><td>${l.line}</td><td><code>${esc(l.source)}</code>${noteHTML}</td><td colspan="2"><table><thead><tr><th>${esc(l.argument)}${au?', '+esc(au):''}</th><th>${esc(t('Значення','Value'))}${vu?', '+esc(vu):''}</th></tr></thead><tbody>${inner}</tbody></table></td></tr>`;
+  }
+  return `<tr><td>${l.line}</td><td><code>${esc(l.source)}</code>${noteHTML}</td><td>${esc(num(l.value))}</td><td>${esc(reportKeyText(l.unit||'',tKey,english))}</td></tr>`;
+ }).join('');
+ return `<table><thead><tr><th>№</th><th>${esc(t('Формула','Formula'))}</th><th>${esc(t('Значення','Value'))}</th><th>${esc(t('Одиниця','Unit'))}</th></tr></thead><tbody>${body}</tbody></table>${charts.join('')}`;
+}
+export function studyReportHTML(title,report,{language='uk',version='',build='',translate,labels,baseUrl}={}){
  const english=language==='en',esc=reportEscape,num=v=>Number.isFinite(v)?String(Number(v.toPrecision(10))):'—',t=(uk,en)=>english?en:uk;
+ const tKey=makeReportTranslator({language,translate,labels});
  const table=(headers,rows,className='')=>`<table${className?` class="${esc(className)}"`:''}><thead><tr>${headers.map(v=>`<th>${esc(v)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
- const blocks=report.entries.map((e,i)=>{const r=e.kind==='diagram'?null:evaluateReportEntry(e);return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(e.kind==='flow'?(e.input.fluidModel||t('Задані властивості','Specified properties')):(r?.model||e.model))} · ${esc(reportKindLabel(e.kind,language))}</p>${e.kind==='diagram'?`<img src="${e.image}" alt="${esc(e.title)}"><p>${esc(e.caption)}</p>`:`${''}${e.kind==='rankine-sweep'?['efficiency','work','y','moisture'].map(k=>rankineSweepSVG(r.rankineSweep,k,english)).join('')+`<p>${r.rankineSweep.bestIndex===null?t('Допустимих точок немає','No valid points'):t('Найбільший ККД серед розрахованих точок:','Largest efficiency among sampled points:')+' '+(r.rankineSweep.bestIndex+1)}</p>`:''}${e.kind==='cycle-comparison'?cycleComparisonSVG(r.cycleComparison,e.input.kind,english)+`<p>${e.input.slots.map((v,i)=>`${i?'B':'A'}: ${esc(v.name)} · ${v.model} · ${esc(v.input.fluid)}`).join('; ')}</p>`:''}${e.kind==='custom-cycle'?(e.view?[e.view.kind]:['ts','hs','pv']).map(k=>customCycleSVG(r.customCycle,k,english,-1,{range:e.view?.ranges[k],guides:e.view?.guides})).join('')+`<p>${r.customCycle.converged?t('Точність підтверджено','Accuracy verified'):t('Допуск не досягнуто','Tolerance not achieved')} · ${r.customCycle.input.closed?t('Замкнений цикл','Closed cycle'):t('Відкритий шлях','Open path')}</p>`:''}${e.kind==='water-process'?waterProcessSVG(r.waterProcess,'ts',english)+waterProcessSVG(r.waterProcess,'hs',english)+`<p>${r.waterProcess.converged?t('Точність підтверджено','Accuracy verified'):t('УВАГА: допуск не досягнуто','WARNING: tolerance not achieved')}</p>`:''}<h3>${t('Вихідні дані (канонічні SI)','Inputs (canonical SI)')}</h3>${table([t('Параметр','Parameter'),t('Задано','Given'),t('Одиниця','Unit')],reportInputRows(e,english),e.kind==='comparison'?'comparison-inputs':'')}${r.states.length?table(['ID','p [MPa abs]','T [K]','h [kJ/kg]','s [kJ/(kg K)]','x [-]'],r.states.map((q,j)=>[q.name||String(j+1),num(q.p),num(q.T),num(q.h),num(q.s),num(q.x)])):''}${e.kind==='state'?r.states.map((q,j)=>`<h3>${esc(q.phase||String(j+1))}</h3>${table([t('Властивість','Property'),t('Значення','Value'),t('Одиниця','Unit')],[['rho','kg/m³'],['v','m³/kg'],['u','kJ/kg'],['cp','kJ/(kg K)'],['cv','kJ/(kg K)'],['w','m/s'],['mu','Pa·s'],['lambda','W/(m K)']].map(([key,unit])=>[key,num(q[key]),unit]))}`).join(''):''}${r.rows.length?table([t('Величина','Quantity'),t('Значення','Value'),t('Одиниця','Unit')],(e.kind==='custom-cycle'?customCycleRows(r.customCycle,english):e.kind==='water-process'?waterProcessRows(r.waterProcess,english):r.rows).map(([k,v,u])=>[reportMetricLabel(k,language),num(v),u])):''}${(e.kind==='rankine-sweep'?[rankineSweepTable(r.rankineSweep,english)]:e.kind==='cycle-comparison'?[cycleComparisonTable(r.cycleComparison,english),...r.cycleComparison.results.flatMap((q,i)=>rankineCycleTables(q,english).map(t=>({...t,title:(i?'B: ':'A: ')+t.title})))]:e.kind==='custom-cycle'?customCycleTables(r.customCycle,english):e.kind==='comparison'?stateComparisonReportTables(e.input,language):(r.tables||[])).map(q=>(q.title?`<h3>${esc(q.title)}</h3>`:'')+table(q.headers,q.rows.map(row=>row.map(v=>typeof v==='number'?num(v):v??'—')),q.className||'')).join('')}<h3>${t('Формули та припущення','Formulas and assumptions')}</h3>${(e.kind==='rankine-sweep'?rankineSweepNotes(english):e.kind==='cycle-comparison'?cycleComparisonNotes(r.cycleComparison,english):e.kind==='custom-cycle'?customCycleNotes(r.customCycle,english):e.kind==='water-process'?waterProcessSteps(r.waterProcess,english):r.notes).map(v=>`<p>${esc(english?reportNoteEnglish(v):(REPORT_NOTE_UK[v]||v))}</p>`).join('')}`}<p class="comment">${esc(e.comment)}</p></section>`;}).join('');
- return `<!doctype html><html lang="${english?'en':'uk'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; object-src 'none'"><title>${esc(title)}</title><style>body{font:15px Arial;color:#18364e;max-width:1000px;margin:24px auto;padding:0 16px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #aac;padding:6px;text-align:left}.comparison-report,.comparison-inputs{table-layout:fixed}.comparison-report td,.comparison-report th,.comparison-inputs td,.comparison-inputs th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}.comment{white-space:pre-wrap}img,svg{max-width:100%;height:auto}section{margin:32px 0}tr{break-inside:avoid}h2,h3{break-after:avoid}@page{size:A4;margin:15mm}@media print{body{margin:0;max-width:none}section{break-before:auto}}</style></head><body><h1>${esc(title)}</h1><p>${esc(report.author)} · ${esc(report.assignment)}</p><p class="comment">${esc(report.intro)}</p><p>${t('Версія програми','Application version')}: ${esc(version)} · ${esc(build)}. ${t('Тиски абсолютні, якщо таблиця явно не вказує манометричний тиск; одиниці наведено в таблицях.','Pressures are absolute unless a table explicitly indicates gauge pressure; units are listed in the tables.')}</p>${blocks}<p>${t('Числова точність відображення не є фізичною невизначеністю. Звіряйте припущення з умовою задачі.','Displayed precision is not physical uncertainty. Check assumptions against the problem statement.')}</p></body></html>`;
+ const blocks=report.entries.map((e,i)=>{
+  const isPanelCalc=e.kind==='power-plant'||e.kind==='channel'||e.kind==='steam-system';
+  const r=e.kind==='diagram'?null:evaluateReportEntry(e,{language,translate:tKey});
+  const shareUrl=reportEntryShareLink(e,baseUrl);
+  const verifyHTML=shareUrl?`<p class="verify-link">${esc(t('Посилання для перевірки','Verification link'))}: <a href="${esc(shareUrl)}">${esc(t('Відкрити розрахунок у калькуляторі','Open calculation in calculator'))}</a></p>`:'';
+  if(e.kind==='diagram')return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(e.model)} · ${esc(reportKindLabel(e.kind,language))}</p><img src="${e.image}" alt="${esc(e.title)}"><p>${esc(e.caption)}</p><p class="comment">${esc(e.comment)}</p></section>`;
+  if(isPanelCalc){
+   const inputs=panelReportInputRows(e.kind,r,tKey,english).map(([k,v,u])=>[k,typeof v==='number'?num(v):v,u]);
+   const resultRows=r.rows.map(([k,v,u])=>[tKey(k),v==null?'—':typeof v==='string'?reportKeyText(v,tKey,english):num(v),reportKeyText(u,tKey,english)]);
+   const renderTbl=tbl=>(tbl.title?`<h3>${esc(reportKeyText(tbl.title,tKey,english))}</h3>`:'')+table(tbl.columns.map(([k,u])=>tKey(k)+(u?', '+reportKeyText(u,tKey,english):'')),tbl.rows.map(row=>row.map(v=>v==null?'—':typeof v==='string'?reportKeyText(v,tKey,english):num(v))));
+   const extraTable=(r.table?renderTbl(r.table):'')+(r.extraTables||[]).map(renderTbl).join('');
+   const extraSvgHTML=(r.extraSvgs||[]).map(x=>(x.title?`<h3>${esc(reportKeyText(x.title,tKey,english))}</h3>`:'')+x.svg).join('');
+   const noteList=[tKey(r.formulaKey),...r.notes.map(n=>reportKeyText(n,tKey,english))];
+   return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(r.model)} · ${esc(reportKindLabel(e.kind,language))}</p><h3>${t('Вихідні дані (канонічні SI)','Inputs (canonical SI)')}</h3>${table([t('Параметр','Parameter'),t('Задано','Given'),t('Одиниця','Unit')],inputs)}${r.svg||''}${extraSvgHTML}${table([t('Величина','Quantity'),t('Значення','Value'),t('Одиниця','Unit')],resultRows)}${extraTable}<h3>${t('Формули та припущення','Formulas and assumptions')}</h3>${noteList.map(v=>`<p>${esc(v)}</p>`).join('')}<p class="comment">${esc(e.comment)}</p>${verifyHTML}</section>`;
+  }
+  if(e.kind==='functions'){
+   const modelRow=[[t('Формуляція','Formulation'),r.model,'—']];
+   return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(r.model)} · ${esc(reportKindLabel(e.kind,language))}</p><h3>${t('Вихідні дані (канонічні SI)','Inputs (canonical SI)')}</h3>${table([t('Параметр','Parameter'),t('Задано','Given'),t('Одиниця','Unit')],modelRow)}${functionsReportBlockHTML(r,tKey,esc,num,t,english)}<h3>${t('Формули та припущення','Formulas and assumptions')}</h3><p>${esc(t('Базові одиниці: МПа, °C для t, K для T, кДж/кг, кДж/(кг·K), кг/м³, м³/кг.','Base units: MPa, °C for t, K for T, kJ/kg, kJ/(kg·K), kg/m³, m³/kg.'))}</p><p class="comment">${esc(e.comment)}</p>${verifyHTML}</section>`;
+  }
+  return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(e.kind==='flow'?(e.input.fluidModel||t('Задані властивості','Specified properties')):(r?.model||e.model))} · ${esc(reportKindLabel(e.kind,language))}</p>${e.kind==='rankine-sweep'?['efficiency','work','y','moisture'].map(k=>rankineSweepSVG(r.rankineSweep,k,english)).join('')+`<p>${r.rankineSweep.bestIndex===null?t('Допустимих точок немає','No valid points'):t('Найбільший ККД серед розрахованих точок:','Largest efficiency among sampled points:')+' '+(r.rankineSweep.bestIndex+1)}</p>`:''}${e.kind==='cycle-comparison'?cycleComparisonSVG(r.cycleComparison,e.input.kind,english)+`<p>${e.input.slots.map((v,i)=>`${i?'B':'A'}: ${esc(v.name)} · ${v.model} · ${esc(v.input.fluid)}`).join('; ')}</p>`:''}${e.kind==='custom-cycle'?(e.view?[e.view.kind]:['ts','hs','pv']).map(k=>customCycleSVG(r.customCycle,k,english,-1,{range:e.view?.ranges[k],guides:e.view?.guides})).join('')+`<p>${r.customCycle.converged?t('Точність підтверджено','Accuracy verified'):t('Допуск не досягнуто','Tolerance not achieved')} · ${r.customCycle.input.closed?t('Замкнений цикл','Closed cycle'):t('Відкритий шлях','Open path')}</p>`:''}${e.kind==='water-process'?waterProcessSVG(r.waterProcess,'ts',english)+waterProcessSVG(r.waterProcess,'hs',english)+`<p>${r.waterProcess.converged?t('Точність підтверджено','Accuracy verified'):t('УВАГА: допуск не досягнуто','WARNING: tolerance not achieved')}</p>`:''}<h3>${t('Вихідні дані (канонічні SI)','Inputs (canonical SI)')}</h3>${table([t('Параметр','Parameter'),t('Задано','Given'),t('Одиниця','Unit')],reportInputRows(e,english),e.kind==='comparison'?'comparison-inputs':'')}${r.states.length?table(['ID','p [MPa abs]','T [K]','h [kJ/kg]','s [kJ/(kg K)]','x [-]'],r.states.map((q,j)=>[q.name||String(j+1),num(q.p),num(q.T),num(q.h),num(q.s),num(q.x)])):''}${e.kind==='state'?r.states.map((q,j)=>`<h3>${esc(q.phase||String(j+1))}</h3>${table([t('Властивість','Property'),t('Значення','Value'),t('Одиниця','Unit')],[['rho','kg/m³'],['v','m³/kg'],['u','kJ/kg'],['cp','kJ/(kg K)'],['cv','kJ/(kg K)'],['w','m/s'],['mu','Pa·s'],['lambda','W/(m K)']].map(([key,unit])=>[key,num(q[key]),unit]))}`).join(''):''}${r.rows.length?table([t('Величина','Quantity'),t('Значення','Value'),t('Одиниця','Unit')],(e.kind==='custom-cycle'?customCycleRows(r.customCycle,english):e.kind==='water-process'?waterProcessRows(r.waterProcess,english):r.rows).map(([k,v,u])=>[reportMetricLabel(k,language),num(v),u])):''}${(e.kind==='rankine-sweep'?[rankineSweepTable(r.rankineSweep,english)]:e.kind==='cycle-comparison'?[cycleComparisonTable(r.cycleComparison,english),...r.cycleComparison.results.flatMap((q,i)=>rankineCycleTables(q,english).map(t=>({...t,title:(i?'B: ':'A: ')+t.title})))]:e.kind==='custom-cycle'?customCycleTables(r.customCycle,english):e.kind==='comparison'?stateComparisonReportTables(e.input,language):(r.tables||[])).map(q=>(q.title?`<h3>${esc(q.title)}</h3>`:'')+table(q.headers,q.rows.map(row=>row.map(v=>typeof v==='number'?num(v):v??'—')),q.className||'')).join('')}<h3>${t('Формули та припущення','Formulas and assumptions')}</h3>${(e.kind==='rankine-sweep'?rankineSweepNotes(english):e.kind==='cycle-comparison'?cycleComparisonNotes(r.cycleComparison,english):e.kind==='custom-cycle'?customCycleNotes(r.customCycle,english):e.kind==='water-process'?waterProcessSteps(r.waterProcess,english):r.notes).map(v=>`<p>${esc(english?reportNoteEnglish(v):(REPORT_NOTE_UK[v]||v))}</p>`).join('')}<p class="comment">${esc(e.comment)}</p>${verifyHTML}</section>`;
+ }).join('');
+ return `<!doctype html><html lang="${english?'en':'uk'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; object-src 'none'"><title>${esc(title)}</title><style>body{font:15px Arial;color:#18364e;max-width:1000px;margin:24px auto;padding:0 16px}table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0}td,th{border:1px solid #aac;padding:6px;text-align:left}.comparison-report,.comparison-inputs{table-layout:fixed}.comparison-report td,.comparison-report th,.comparison-inputs td,.comparison-inputs th{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}.comment{white-space:pre-wrap}.verify-link{font-size:12px;color:#355678;overflow-wrap:anywhere}img,svg{max-width:100%;height:auto}section{margin:32px 0}tr{break-inside:avoid}h2,h3{break-after:avoid}@page{size:A4;margin:15mm}@media print{body{margin:0;max-width:none}section{break-before:auto}}</style></head><body><h1>${esc(title)}</h1><p>${esc(report.author)} · ${esc(report.assignment)}</p><p class="comment">${esc(report.intro)}</p><p>${t('Версія програми','Application version')}: ${esc(version)} · ${esc(build)}. ${t('Тиски абсолютні, якщо таблиця явно не вказує манометричний тиск; одиниці наведено в таблицях.','Pressures are absolute unless a table explicitly indicates gauge pressure; units are listed in the tables.')}</p>${blocks}<p>${t('Числова точність відображення не є фізичною невизначеністю. Звіряйте припущення з умовою задачі.','Displayed precision is not physical uncertainty. Check assumptions against the problem statement.')}</p></body></html>`;
 }
 
 const REPORT_METRICS={heatKW:['Теплова потужність','Heat rate'],netKW:['Потужність циклу (без генератора)','Net cycle power (without generator)'],efficiency:['ККД циклу / насоса','Cycle / pump efficiency'],mass:['Масова витрата','Mass flow'],volume:['Об’ємна витрата','Volume flow'],velocity:['Швидкість','Velocity'],rho:['Густина','Density'],mu:['Динамічна в’язкість','Dynamic viscosity'],nu:['Кінематична в’язкість','Kinematic viscosity'],diameter:['Діаметр','Diameter'],length:['Довжина','Length'],roughness:['Шорсткість','Roughness'],localK:['Сума місцевих опор','Local loss coefficients'],factor:['Коефіцієнт Darcy','Darcy friction factor'],fanningFactor:['Коефіцієнт Fanning','Fanning friction factor'],frictionPressure:['Втрати тиску на тертя','Friction pressure loss'],localPressure:['Місцеві втрати тиску','Local pressure loss'],lossPressure:['Сумарні втрати тиску','Total pressure loss'],lossHead:['Втрати напору','Head loss'],requiredHead:['Баланс напору','Head balance'],pumpHead:['Напір насоса','Pump head'],hydraulicPower:['Гідравлічна потужність','Hydraulic power'],shaftPower:['Потужність на валу','Shaft power'],power:['Потужність','Power'],work:['Питома робота','Specific work'],heat:['Теплова потужність','Heat rate'],eta:['ККД','Efficiency'],flow:['Масова витрата','Mass flow'],heightDifference:['Різниця висот','Elevation difference'],pressureDifference:['Різниця тисків на межах','Boundary pressure difference'],standardVolume:['Стандартна об’ємна витрата','Standard volume flow'],area:['Площа перерізу','Area'],relativeRoughness:['Відносна шорсткість','Relative roughness'],dynamicPressure:['Динамічний тиск','Dynamic pressure']};
-export function reportKindLabel(kind,language='uk'){return {'rankine-sweep':['Вплив тиску відбору','Extraction pressure study'],'cycle-comparison':['Порівняння циклів','Cycle comparison'],'custom-cycle':['Довільний цикл','Custom cycle'],'water-process':['Прості термодинамічні процеси','Simple thermodynamic processes'],comparison:['Порівняння станів','State comparison'],state:['Стан','State'],process:['Процес','Process'],flow:['Потік і гідравліка','Flow and hydraulics'],diagram:['Діаграма','Diagram'],cycle:['Цикл','Cycle'],exchanger:['Теплообмінник','Heat exchanger'],research:['Дослідження','Parameter study']}[kind]?.[language==='en'?1:0]||kind;}
+export function reportKindLabel(kind,language='uk'){return {'power-plant':['Енергоблок','Power plant'],'channel':['Теплогідравліка каналу','Channel thermal hydraulics'],'steam-system':['Паросистеми','Steam systems'],'functions':['Функції води й пари','Water and steam functions'],'rankine-sweep':['Вплив тиску відбору','Extraction pressure study'],'cycle-comparison':['Порівняння циклів','Cycle comparison'],'custom-cycle':['Довільний цикл','Custom cycle'],'water-process':['Прості термодинамічні процеси','Simple thermodynamic processes'],comparison:['Порівняння станів','State comparison'],state:['Стан','State'],process:['Процес','Process'],flow:['Потік і гідравліка','Flow and hydraulics'],diagram:['Діаграма','Diagram'],cycle:['Цикл','Cycle'],exchanger:['Теплообмінник','Heat exchanger'],research:['Дослідження','Parameter study']}[kind]?.[language==='en'?1:0]||kind;}
 export function reportMetricLabel(key,language='uk'){return ({heatInSpecific:['Підведене питоме тепло','Specific heat input'],lmtd:['Середній логарифмічний напір','Log mean temperature difference'],heatTransferArea:['Площа теплообміну','Heat transfer area'],delta1:['ΔT₁','ΔT₁'],delta2:['ΔT₂','ΔT₂'],turbine:['Питома робота турбіни','Specific turbine work'],compressor:['Питома робота насоса / компресора','Specific pump / compressor work'],net:['Корисна питома робота','Net specific work'],rejected:['Відведене питоме тепло','Specific heat rejection'],balanceResidual:['Нев’язка балансу','Balance residual'],extractionFraction:['Частка витяжки','Extraction fraction']}[key]||REPORT_METRICS[key])?.[language==='en'?1:0]||key;}
 function reportInputRows(entry,english){
  const t=(uk,en)=>english?en:uk,a=entry.input;

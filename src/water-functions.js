@@ -1,6 +1,7 @@
 import {calculate} from './engine.js';
 import {gibbs} from './equations.js';
 import {refractiveIndex} from './water-extra-properties.js';
+import {calcPanelLineChart} from './calc-panel-core.js';
 // Formula mode for water and steam: property functions with named arguments,
 // arithmetic, variables and one argument range per line, e.g.
 //   h(p=10 бар; t=250 °C)
@@ -79,6 +80,16 @@ export function parseFnLine(source){
   if(eat('(')){const e=expr();expect(')');return e;}
   const start=i,name=ident();if(name==null)fnFail(i>=src.length?'unexpectedEnd':'unexpected',{token:src[i],position:i+1});
   if(eat('(')){
+   if(name==='solve'){
+    const lhs=expr();let rhs={type:'num',value:0};
+    if(eat('='))rhs=expr();
+    expect(';');
+    const varName=ident();
+    if(!varName||FN_PROPERTIES[varName]||FN_MATH[varName]||varName==='solve')fnFail('reservedName',{name:varName||''});
+    expect('=');
+    const from=expr();expect('..');const to=expr();expect(')');
+    return {type:'solve',lhs,rhs,varName,from,to,position:start+1};
+   }
    if(FN_MATH[name]){const a=expr();expect(')');return {type:'math',name,a};}
    if(!FN_PROPERTIES[name])fnFail('unknownFunction',{name});
    const args=[];if(!peek(')'))do args.push(argument());while(eat(';'));expect(')');
@@ -104,7 +115,7 @@ export function parseFnLine(source){
  ws();let target=null;
  const save=i,name=ident();
  if(name!=null&&eat('=')&&!peek('='))target=name;else i=save;
- if(target&&(FN_PROPERTIES[target]||FN_MATH[target]))fnFail('reservedName',{name:target});
+ if(target&&(FN_PROPERTIES[target]||FN_MATH[target]||target==='solve'))fnFail('reservedName',{name:target});
  const node=expr();ws();if(i<src.length)fnFail('unexpected',{token:src[i],position:i+1});
  return {target,node};
 }
@@ -198,6 +209,28 @@ export function createFnEvaluator({model='IF97',calc=calculate}={}){
    case 'math':{const v=FN_MATH[node.name](evaluate(node.a,env,fixed));if(!Number.isFinite(v))fnFail('mathDomain',{name:node.name});return v;}
    case 'bin':{const a=evaluate(node.a,env,fixed),b=evaluate(node.b,env,fixed);const v=node.op==='+'?a+b:node.op==='-'?a-b:node.op==='*'?a*b:node.op==='/'?a/b:a**b;if(!Number.isFinite(v))fnFail('mathDomain',{name:node.op});return v;}
    case 'call':return call(node,env,fixed);
+   case 'solve':{
+    const lo0=evaluate(node.from,env,fixed),hi0=evaluate(node.to,env,fixed);
+    if(![lo0,hi0].every(Number.isFinite)||lo0===hi0)fnFail('solveBadBounds');
+    const a0=Math.min(lo0,hi0),b0=Math.max(lo0,hi0);
+    const fnAt=x=>{const local={...env,[node.varName]:x};return evaluate(node.lhs,local,fixed)-evaluate(node.rhs,local,fixed);};
+    const steps=40;let prevX=a0,prevF=null,ba=null,bb=null,fa=null;
+    for(let k=0;k<=steps;k++){
+     const x=a0+(b0-a0)*k/steps;let fx;
+     try{fx=fnAt(x);}catch{continue;}
+     if(!Number.isFinite(fx))continue;
+     if(fx===0){notes.add('solved');return x;}
+     if(prevF!=null&&Math.sign(fx)!==Math.sign(prevF)){ba=prevX;bb=x;fa=prevF;break;}
+     prevX=x;prevF=fx;
+    }
+    if(ba==null)fnFail('solveNoBracket');
+    for(let k=0;k<60;k++){
+     const mid=(ba+bb)/2,fm=fnAt(mid);
+     if(fm===0||Math.abs(bb-ba)<=1e-10*(1+Math.abs(mid))){notes.add('solved');return mid;}
+     if(Math.sign(fm)===Math.sign(fa)){ba=mid;fa=fm;}else bb=mid;
+    }
+    notes.add('solved');return (ba+bb)/2;
+   }
   }
   fnFail('unexpected',{token:node.type});
  }
@@ -253,3 +286,20 @@ export function fnProgramCSV(result){
  }
  return rows.map(r=>r.map(q).join(';')).join('\n')+'\n';
 }
+
+// Inline SVG line chart for a range line (argument..to) produced by evaluateFnProgram.
+export function fnSeriesChartSVG(line,{argUnit,valUnit}={}){
+ if(!line?.rows)return '';
+ const pts=line.rows.filter(r=>!r.error&&Number.isFinite(r.argument)&&Number.isFinite(r.value)).map(r=>[r.argument,r.value]);
+ if(pts.length<2)return '';
+ const au=argUnit??line.argumentUnit,vu=valUnit??line.unit;
+ return calcPanelLineChart({series:[{label:line.source,color:'#365e90',points:pts}],xLabel:`${line.argument}${au?', '+au:''}`,yLabel:vu?`${vu}`:line.source,yFromZero:false});
+}
+
+export const FN_PRESETS=Object.freeze({
+ default:['# Приклад: властивості в точці, процес і таблиця','h(p=10 бар; t=250 °C)','h0 = h(p=10; t=550)','h2 = h(p=10; t=550; p2=0.005; eta=0.85)','N = h0 - h2','x(p=10; t=550; p2=0.005; eta=0.85)','psat(t=100)','cp(p=1; t=100..300 step 50)'].join('\n'),
+ 'vver-primary':['# ВВЕР-1000: I контур (15.7 МПа)','h_in = h(p=15.7; t=290)','h_out = h(p=15.7; t=320)','dh = h_out - h_in','rho(p=15.7; t=290..320 step 5)','pKw(p=15.7; t=290..320 step 10)'].join('\n'),
+ 'vver-sg':['# ПГ ВВЕР-1000: II контур (6.27 МПа)','ts = tsat(p=6.27)','h_fw = h(p=6.27; t=220)','h_s = h(p=6.27; x=0.998)','q_sg = h_s - h_fw','r(p=5..7 step 0.5)'].join('\n'),
+ pressurizer:['# Компенсатор тиску ВВЕР-1000','tsat(p=15.7)','v_f = v(p=15.7; x=0)','v_g = v(p=15.7; x=1)','ratio = v_g / v_f','psat(t=320..355 step 5)'].join('\n'),
+ 'solve-demo':['# Числове розв’язування рівнянь solve()','t_res = solve(h(p=1; t=tx) = 2943.222; tx = 100..400)','p_150 = solve(tsat(p=px) = 150; px = 0.1..2)','h(p=1; t=t_res)','tsat(p=p_150)'].join('\n')
+});

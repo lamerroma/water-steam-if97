@@ -81,7 +81,12 @@ test('Cooling tower: Merkel number grows with closer approach; operating-line ch
 });
 
 import {ppsScheme} from '../src/pp-scheme.js';
+import {ppSchemeDiagramSVG} from '../src/pp-scheme-svg.js';
+import {createTranslator} from '../src/i18n.js';
 const ppsK1000={template:'k1000',p0:5.88,x0:.995,pRh:1.2,Trh:523.15,pk:.004,power:1e6,etaHP:.82,etaLP:.85};
+const ppsK220={template:'k220',p0:4.32,x0:.995,pRh:.35,Trh:513.15,pk:.0035,power:2.2e5,etaHP:.82,etaLP:.85};
+const ppsK1000_1500={template:'k1000_1500',p0:5.88,x0:.995,pRh:1.13,Trh:523.15,pk:.004,power:1e6,etaHP:.84,etaLP:.86};
+const ppsAp1000={template:'ap1000',p0:5.66,x0:.9975,pRh:1.1,Trh:525.15,pk:.0045,power:1.117e6,etaHP:.85,etaLP:.87};
 const ppsK300={template:'k300',p0:23.5,T0:813.15,pRh:3.9,Trh:813.15,pk:.0034,power:3e5,etaHP:.84,etaLP:.88};
 test('K-1000-60 scheme closes its energy balance and gives VVER-1000 scale numbers',()=>{
  const r=ppsScheme(ppsK1000);
@@ -104,4 +109,28 @@ test('Scheme rejects inconsistent pressures',()=>{
  assert.throws(()=>ppsScheme({...ppsK300,pk:.03}),/pp.error.schemeOrder/);
  assert.throws(()=>ppsScheme({...ppsK1000,pRh:.5}),/pp.error.schemeReheat/);
  assert.throws(()=>ppsScheme({...ppsK300,power:0}),/pp.error.power/);
+});
+test('All five templates close First- and Second-Law exergy balances and render valid EN SVGs',()=>{
+ const catalogs=Object.fromEntries(['uk','en'].map(l=>[l,JSON.parse(fs.readFileSync(new URL(`../src/locales/${l}.json`,import.meta.url),'utf8'))]));
+ const enTr=createTranslator(catalogs,'en');
+ const ukTr=createTranslator(catalogs,'uk');
+ for(const cfg of [ppsK1000,ppsK220,ppsK1000_1500,ppsAp1000,ppsK300]){
+  const r=ppsScheme(cfg);
+  assert.ok(Math.abs(r.balance)<1e-6*r.qIn,cfg.template+' bal1 '+r.balance);
+  assert.ok(Math.abs(r.exergy.balance)<1e-6*r.exergy.exIn,cfg.template+' balEx '+r.exergy.balance);
+  assert.ok(r.exergy.etaEx>.7&&r.exergy.etaEx<.95,cfg.template+' etaEx '+r.exergy.etaEx);
+  assert.ok(r.exergy.components.every(c=>c.loss>=-1e-9),cfg.template+' negative exergy loss');
+  assert.ok(r.heaters.every(h=>h.alpha>=0),cfg.template+' negative alpha');
+  const svgEn=ppSchemeDiagramSVG(r,(k,p)=>enTr.t(k,p));
+  assert.match(svgEn,/^<svg[^>]+viewBox/);
+  assert.doesNotMatch(svgEn,/[а-яіїєґ]{3,}/i,cfg.template+' EN SVG Cyrillic leak');
+  assert.match(ppSchemeDiagramSVG(r,(k,p)=>ukTr.t(k,p)),/^<svg[^>]+viewBox/);
+ }
+ const k220=ppsScheme(ppsK220),ap=ppsScheme(ppsAp1000),m1500=ppsScheme(ppsK1000_1500);
+ close(k220.TfeedOut-273.15,224.1,.5);assert.ok(k220.deaAboveRh&&k220.alphaRh1>0&&k220.alphaRh2>0);
+ close(ap.TfeedOut-273.15,226.1,.5);assert.ok(ap.alphaRh1>0&&ap.alphaRh2>0);
+ assert.ok(m1500.alphaRh1>0&&m1500.alphaRh2>0&&m1500.eta>ppsScheme(ppsK1000).eta);
+ // Escaping check on template title.
+ const escaped=ppSchemeDiagramSVG(k220,k=>k.startsWith('pp.calc.')?'<X&Y>':enTr.t(k));
+ assert.ok(escaped.includes('&lt;X&amp;Y&gt;')&&!escaped.includes('<X&Y>'));
 });

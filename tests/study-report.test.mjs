@@ -1,7 +1,10 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {initialize} from '../src/engine.js';
-import {readStudyReport,studyReportHTML,evaluateReportEntry} from '../src/study-report.js';import {readProject} from '../src/project.js';
+import {createTranslator} from '../src/i18n.js';
+import {decodeShareLink} from '../src/share-link.js';
+import {readStudyReport,studyReportHTML,evaluateReportEntry,reportEntryShareLink} from '../src/study-report.js';import {readProject} from '../src/project.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
+const catalogs=Object.fromEntries(['uk','en'].map(l=>[l,JSON.parse(fs.readFileSync(new URL(`../src/locales/${l}.json`,import.meta.url),'utf8'))]));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} != ${b}`);
 const state={kind:'state',model:'IF97',title:'Example',comment:'',input:{mode:'pt',a:3,b:373.15}};
 test('report recomputes states, process and hydraulics instead of trusting imported results',()=>{
@@ -18,4 +21,88 @@ test('old projects gain an empty report; report composition round-trips and remo
  const base={format:'water-steam-if97',version:1,history:[],form:{mode:'pt',a:'3',b:'100',ua:'MPa',ub:'C',calculated:false}};assert.deepEqual(readProject(JSON.stringify(base)).study.entries,[]);
  const study=readStudyReport({author:'Student',assignment:'Lab',intro:'Given',entries:[state]});const workspace={active:'npp',panels:{npp:{inputs:{'npp-thermalMW':'3000'},calculated:true}}};const parsed=readProject(JSON.stringify({...base,study,workspace}));assert.deepEqual(parsed.study,study);assert.equal(parsed.workspace.active,'general');assert.deepEqual(parsed.workspace.panels,{});
  assert.equal(readProject(JSON.stringify({...base,workspace:{active:'study',panels:{}}})).workspace.active,'study');
+});
+test('report supports power-plant, channel, steam-system and functions with SVG, localization, escaping and #calc= links',()=>{
+ const entries=[
+  {kind:'power-plant',model:'IF97',title:'К-1000',comment:'<b>ok</b>',result:{fake:999},input:{'pp-calc':'k1000'}},
+  {kind:'power-plant',model:'IF97',title:'Stage',comment:'',input:{'pp-calc':'stage'}},
+  {kind:'channel',model:'IF97',title:'VVER channel',comment:'',input:{'ch-calc':'channel','ch-p':'7','ch-G':'1500','ch-D':'12.5','ch-qAvg':'500'}},
+  {kind:'steam-system',model:'IF97',title:'Control valve',comment:'',input:{'steam-calc':'valve','steam-fluid':'steam-sat','steam-p':'1','steam-valveMode':'kv','steam-dp':'200','steam-flow':'3600'}},
+  {kind:'functions',model:'IAPWS-95',title:'Formulas',comment:'',input:{'fn-model':'IAPWS-95','fn-text':'h0 = h(p=10; t=550)\ncp(p=1; t=100..200 step 50)\n# skipped comment\n<script>bad</script>'}}
+ ];
+ const report=readStudyReport({author:'Student',assignment:'NPP',intro:'Checks',entries});
+ assert.equal(report.entries.length,5);
+ assert.equal(report.entries[0].result,undefined);
+ assert.equal(report.entries[4].model,'IAPWS-95');
+ for(const lang of ['uk','en']){
+  const tr=createTranslator(catalogs,lang);
+  const html=studyReportHTML('NPP report',report,{language:lang,version:'1.41.1',build:'abc123def456',translate:(k,p)=>tr.t(k,p),baseUrl:'https://example.org/water-steam-if97/'});
+  assert.ok(!html.includes('<pre>'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;b&gt;ok&lt;/b&gt;'));
+  assert.ok(html.includes('&lt;script&gt;bad&lt;/script&gt;'));
+  assert.ok(html.includes('<svg viewBox='));
+  assert.ok(html.includes('#calc='));
+  assert.ok(html.includes("default-src 'none'"));
+  assert.ok(html.includes(lang==='en'?'Power plant':'Енергоблок'));
+  assert.ok(html.includes(lang==='en'?'Channel thermal hydraulics':'Теплогідравліка каналу'));
+  assert.ok(html.includes(lang==='en'?'Steam systems':'Паросистеми'));
+  assert.ok(html.includes(lang==='en'?'Water and steam functions':'Функції води й пари'));
+  assert.ok(html.includes(lang==='en'?'Verification link':'Посилання для перевірки'));
+  assert.ok(!/\bpp\.r\.\w+/.test(html));
+  assert.ok(!/\bch\.r\.\w+/.test(html));
+  assert.ok(!/\bsteam\.r\.\w+/.test(html));
+ }
+ // Verification link round-trips through decodeShareLink.
+ const link=reportEntryShareLink(report.entries[2],'https://example.org/water-steam-if97/');
+ assert.ok(link.startsWith('https://example.org/water-steam-if97/#calc='));
+ const decoded=decodeShareLink(new URL(link).hash);
+ assert.equal(decoded.module,'channel');
+ assert.equal(decoded.record.inputs['ch-calc'],'channel');
+ // Non-HTTP base URLs never emit verification links.
+ assert.equal(reportEntryShareLink(report.entries[0],'javascript:alert(1)'),null);
+ assert.equal(reportEntryShareLink(report.entries[0],'file:///tmp/index.html'),null);
+ assert.equal(reportEntryShareLink(state,'https://example.org/water-steam-if97/')?.includes('#calc='),true);
+ // Invalid panel inputs are rejected.
+ assert.throws(()=>readStudyReport({entries:[{kind:'power-plant',model:'IF97',input:{'pp-calc':'unknown'}}]}));
+ assert.throws(()=>readStudyReport({entries:[{kind:'channel',model:'IF97',input:{'ch-calc':'two-phase','ch-x':'2.5'}}]}));
+ assert.throws(()=>readStudyReport({entries:[{kind:'steam-system',model:'IF97',input:{'steam-calc':'valve','steam-result':'1'}}]}));
+ assert.throws(()=>readStudyReport({entries:[{kind:'functions',model:'IF97',input:{'fn-model':'IF97','fn-text':'   '}}]}));
+});
+test('report embeds Stage 2 fuel-rod chart and NPP schematic SVG + h-s + exergy table',()=>{
+ const report=readStudyReport({author:'ONPU',entries:[
+  {kind:'channel',model:'IF97',title:'Fuel rod',comment:'',input:{'ch-calc':'fuel-rod','ch-qLinear':'17.5','ch-dHole':'1.4'}},
+  {kind:'power-plant',model:'IF97',title:'AP1000',comment:'',input:{'pp-calc':'ap1000'}}
+ ]});
+ for(const lang of ['uk','en']){
+  const tr=createTranslator(catalogs,lang);
+  const html=studyReportHTML('Stage 2',report,{language:lang,translate:(k,p)=>tr.t(k,p)});
+  assert.ok((html.match(/<svg viewBox=/g)||[]).length>=3);
+  assert.ok(html.includes(lang==='en'?'Component exergy destruction':'Ексергетичний баланс за вузлами'));
+  assert.ok(html.includes(lang==='en'?'Steam expansion line in h–s':'Лінія розширення пари в h–s'));
+  assert.ok(html.includes(lang==='en'?'Peak fuel temperature':'Максимальна температура палива'));
+  assert.ok(!/\bpp\.exergy\.\w+/.test(html));
+  assert.ok(!/\bch\.zone\.\w+/.test(html));
+  assert.ok(html.includes("default-src 'none'"));
+  if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
+ }
+});
+test('report renders Stage 3 safety, chemistry, critical-flow and solve/chart functions',()=>{
+ const report=readStudyReport({author:'ONPU',entries:[
+  {kind:'channel',model:'IF97',title:'LOCA',comment:'',input:{'ch-calc':'critical-flow','ch-cfInlet':'subcooled','ch-cfP0':'15.7','ch-cfT0':'290','ch-cfArea':'100'}},
+  {kind:'power-plant',model:'IF97',title:'SFP',comment:'',input:{'pp-calc':'decay-heat'}},
+  {kind:'power-plant',model:'IF97',title:'PZR',comment:'',input:{'pp-calc':'pressurizer'}},
+  {kind:'power-plant',model:'IF97',title:'pH_T',comment:'',input:{'pp-calc':'water-chemistry'}},
+  {kind:'functions',model:'IF97',title:'Solve',comment:'',input:{'fn-model':'IF97','fn-text':'tx = solve(h(p=1; t=t0) = 2943.222; t0 = 100..400)\ncp(p=1; t=100..200 step 50)'}}
+ ]});
+ for(const lang of ['uk','en']){
+  const tr=createTranslator(catalogs,lang);
+  const html=studyReportHTML('Stage 3',report,{language:lang,translate:(k,p)=>tr.t(k,p)});
+  assert.ok((html.match(/<svg viewBox=/g)||[]).length>=5);
+  assert.ok(html.includes(lang==='en'?'Time to boiling':'Час до закипання'));
+  assert.ok(html.includes(lang==='en'?'Operating pH_T':'Робочий pH_T'));
+  assert.ok(html.includes(lang==='en'?'Henry–Fauske critical mass flux':'Критична масова швидкість Henry–Fauske'));
+  assert.ok(html.includes("default-src 'none'"));
+  if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
+ }
 });

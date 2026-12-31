@@ -7,7 +7,7 @@ import {parseNumber} from './units.js';
 // Rebase inactive process pressures if the user changes the pressure convention.
 export function mergeStartupDraft(project,before,current){
  const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
- const editable=['form','title','uiUnits','uiInputDefaults','digits','pressure','ambient','system','energy','gray','scale','hints'];
+ const editable=['form','title','uiUnits','uiInputDefaults','digits','pressure','ambient','system','energy','theme','gray','scale','hints'];
  const changed=Object.keys(current).filter(key=>!equal(before[key],current[key]));
  const formChanged=changed.includes('form');
  for(const key of changed){
@@ -21,6 +21,8 @@ export function mergeStartupDraft(project,before,current){
  const draft=readProject(JSON.stringify({...current,history:[],process:null,study:undefined,research:undefined,diagram:undefined,drafts:{},libraryRecipe:'',workspace:{active:'general',panels:{}},form:{...current.form,calculated:false,selectedRoot:undefined}}));
  const merged={...project};
  for(const key of changed)if(editable.includes(key))merged[key]=draft[key];
+ if(changed.includes('gray')&&!changed.includes('theme'))merged.theme=merged.gray?'gray':'blue';
+ else if(changed.includes('theme'))merged.gray=merged.theme==='gray';
  if(formChanged)merged.pressure=draft.pressure;
  if(!equal(project.pressure,merged.pressure)){
   const panels=structuredClone(project.workspace.panels),drafts=structuredClone(project.drafts);

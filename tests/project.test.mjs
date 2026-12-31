@@ -33,3 +33,15 @@ test('Old cold-liquid u-s history may record another member of the computational
  const forged=structuredClone(p);forged.form.selectedRoot.p=.01;assert.throws(()=>readProject(JSON.stringify(forged)));
  p.history[0].p=.01;assert.throws(()=>readProject(JSON.stringify(p)));
 });
+test('theme preserves blue/gray/dark and keeps backward compatibility with legacy gray flag',()=>{
+ assert.equal(readProject(JSON.stringify(base())).theme,'blue');
+ assert.equal(readProject(JSON.stringify(base())).gray,false);
+ const legacyGray=base();legacyGray.gray=true;
+ assert.equal(readProject(JSON.stringify(legacyGray)).theme,'gray');
+ assert.equal(readProject(JSON.stringify(legacyGray)).gray,true);
+ const dark=base();dark.theme='dark';dark.gray=false;
+ assert.equal(readProject(JSON.stringify(dark)).theme,'dark');
+ assert.equal(readProject(JSON.stringify(dark)).gray,false);
+ const unknown=base();unknown.theme='neon';unknown.gray=true;
+ assert.equal(readProject(JSON.stringify(unknown)).theme,'gray');
+});

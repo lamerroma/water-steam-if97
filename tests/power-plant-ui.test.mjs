@@ -23,3 +23,21 @@ test('Workspace accepts every power-plant field and calculation',()=>{
  const inputs=Object.fromEntries(Object.values(PP_FIELDS).map(([id,, ,opts])=>['pp-'+id,opts?opts[0][0]:'1']));
  for(const calc of Object.keys(PP_CALCS))assert.equal(readWorkspace({active:'power-plant',panels:{'power-plant':{inputs:{...inputs,'pp-calc':calc},calculated:true}}}).panels['power-plant'].inputs['pp-calc'],calc);
 });
+test('Thermal schemes include schematic SVG, h–s extraSvg, exergy table and zero EN Cyrillic',()=>{
+ const enTr=createTranslator(catalogs,'en');
+ for(const calc of ['k1000','k220','k1000_1500','ap1000','k300']){
+  const r=PP_CALCS[calc].run(calcPanelValues(PP_PANEL,calc,defaults),(k,p)=>enTr.t(k,p));
+  assert.match(r.svg,/^<svg[^>]+viewBox/);
+  assert.equal(r.extraSvgs.length,1);assert.match(r.extraSvgs[0].svg,/^<svg[^>]+viewBox/);
+  assert.equal(r.extraTables.length,1);assert.ok(r.extraTables[0].rows.length>=8);
+  for(const text of [r.svg,r.extraSvgs[0].svg,enTr.t(r.extraTables[0].title),...r.extraTables[0].rows.map(([k])=>enTr.t(k)),...r.rows.map(([k])=>enTr.t(k))])assert.doesNotMatch(text,/[а-яіїєґ]{3,}/i,calc+': '+text);
+ }
+});
+test('Stage 3 nuclear safety and chemistry panels render SVGs with zero EN Cyrillic',()=>{
+ const enTr=createTranslator(catalogs,'en');
+ for(const calc of ['decay-heat','pressurizer','water-chemistry']){
+  const r=PP_CALCS[calc].run(calcPanelValues(PP_PANEL,calc,defaults),(k,p)=>enTr.t(k,p));
+  assert.match(r.svg,/^<svg[^>]+viewBox/);
+  for(const text of [r.svg,...r.rows.map(([k])=>enTr.t(k)),...r.notes.map(n=>enTr.t(n))])assert.doesNotMatch(text,/[а-яіїєґ]{3,}/i,calc+': '+text);
+ }
+});

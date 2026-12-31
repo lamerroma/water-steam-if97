@@ -661,3 +661,75 @@ body.ui-task-layout{height:auto;min-height:100dvh}
 .spreadsheet-export{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.3rem;max-width:100%;vertical-align:middle}.spreadsheet-export select{width:auto;max-width:100%;min-width:5rem}.spreadsheet-export button{white-space:normal}
 .output-tabs .spreadsheet-export{order:-1;flex-basis:100%}
 #python-library-form,#python-library-recipe{display:grid;gap:.6rem;min-width:0}#python-library-form label,#python-library-recipe label{display:grid;gap:.3rem;min-width:0}#python-library-form select,#python-library-form textarea,#python-library-form input,#python-library-recipe textarea{max-width:100%;width:100%;min-width:0;box-sizing:border-box}.python-result,.python-documentation{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28rem;overflow:auto;max-width:100%}#py-unsupported{white-space:pre-wrap;overflow-wrap:anywhere}
+/* Stage 1 navigation, actions and accessible dark theme. */
+.calc-panel-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:.6rem 0}
+.calc-panel-actions [role=status]{color:var(--muted);font-size:.9rem}
+.diagram-switcher{display:inline-flex;flex-wrap:wrap;gap:.25rem;align-items:center}
+.diagram-switcher button{padding:.25rem .6rem;font-size:.9rem;margin:0}
+.diagram-switcher button[aria-pressed=true]{background:#2865a2;color:#fff;border-color:#20558a;font-weight:600}
+.catalog-filters{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}
+.catalog-filters button[aria-pressed=true]{background:#2865a2;color:#fff;border-color:#20558a;font-weight:600}
+@media(max-width:600px){.diagram-switcher button{min-height:44px;min-width:44px}.catalog-filters button{min-height:44px}}
+body.dark{color-scheme:dark;--line:#334a66;--muted:#9eb3cc;--panel:#162130;--text:#e6eef8;background:#0f1722;color:#e6eef8}
+body.dark button{background:linear-gradient(#24354b,#1c2a3c);border-color:#3a5270;color:#e6eef8}
+body.dark button:hover:not(:disabled){background:#2c415c;border-color:#53749e}
+body.dark button:focus-visible,body.dark select:focus-visible,body.dark input:focus-visible,body.dark summary:focus-visible{outline-color:#6ca8ea}
+body.dark input,body.dark select,body.dark textarea{background:#0f1824;border-color:#3a5270;color:#e6eef8}
+body.dark .site-nav{background:#12243a;color:#e6eef8}
+body.dark .mobile-app-menu{background:linear-gradient(#1b293b,#142030)}
+body.dark .menubar,body.dark .toolbar{background:linear-gradient(#1e2e42,#162334);border-color:var(--line)}
+body.dark .menubar>button,body.dark .menubar summary,body.dark .menu-right button,body.dark .toolbar button{background:none;border-color:transparent;color:#d6e4f5}
+body.dark .toolbar button:hover{background:#263950;border-color:#4b688c}
+body.dark .menu{background:#192638;border-color:#3c5675;box-shadow:0 6px 18px #0008;color:#e6eef8}
+body.dark .menu button{background:none;border:0;color:#e6eef8}
+body.dark .menu button:hover{background:#283e59}
+body.dark .tabs{background:linear-gradient(#1a283a,#142030);border-color:var(--line)}
+body.dark .tabs button{background:#1e2f44;border-color:#38506e;color:#cfe0f3}
+body.dark .tabs button[aria-selected=true]{background:#29415e;color:#fff;border-color:#5c86b8;box-shadow:inset 0 -2px #6ca8ea}
+body.dark .section-picker,body.dark .tool-navigation{background:#131f2e;border-color:var(--line)}
+body.dark .tool-group-bar button[aria-pressed=true],body.dark .diagram-switcher button[aria-pressed=true],body.dark .catalog-filters button[aria-pressed=true]{background:#2d6ca8;border-color:#6aa4e3;color:#fff}
+body.dark .center-pane,body.dark .setup-pane,body.dark .output-pane{background:var(--panel);border-color:var(--line)}
+body.dark .setup-pane h2,body.dark .output-pane h2,body.dark .output-tabs,body.dark footer{background:linear-gradient(#1e2e42,#162334);border-color:var(--line);color:#d7e5f6}
+body.dark .ui-task-layout .output-pane h2 .ui-history-title,body.dark legend,body.dark .method h2,body.dark #process-view h2,body.dark .state-banner,body.dark #diagram-cursor,body.dark .diagram-settings summary,body.dark .diagram-tools summary{color:#9cc4f0}
+body.dark .method a{color:#7fb7f5}
+body.dark .method details,body.dark fieldset,body.dark .pwa-panel,body.dark .tool-catalog,body.dark .tool-context,body.dark .study-viewer,body.dark .diagram-sidebar,body.dark .study-chart-sidebar,body.dark .ui-result-actions,body.dark .ui-method-notes,body.dark .cc-chart-workspace,body.dark .cc-library,body.dark .cl-sweep,body.dark #input-sensitivity,body.dark #diagram-selected,body.dark #study-outline,body.dark .compact-constants{background:#1a283a;border-color:var(--line);color:#e6eef8}
+body.dark .tool-card{background:#121d2b;border-color:var(--line);color:#e6eef8}
+body.dark .tool-card:hover,body.dark .tool-card:focus-visible{background:#1e3148;border-color:#6aa4e3}
+body.dark .method-badge{background:#23344a;border-color:#496587;color:#d6e4f5}
+body.dark .method-badge.reference{background:#173528;border-color:#3a7a5c;color:#a5e5c2}
+body.dark .method-badge.provisional,body.dark .method-badge.experimental{background:#3b2b15;border-color:#8a642e;color:#f5cf8f}
+body.dark .method-limit,body.dark #workflow-calculator-status{color:#f2c982}
+body.dark #workflow-calculator-status[data-ready=true],body.dark #ui-copy-status{color:#8ee0b0}
+body.dark #study-review{background:#332717;border-color:#7d5e2f;color:#f5deb3}
+body.dark #study-review[data-ready=true]{background:#173325;border-color:#3b7556;color:#bdeccf}
+body.dark .course-warning,body.dark #calculator-error-summary,body.dark #diagram-nearby,body.dark #cycle-path-status[data-warning=true]{background:#362614;border-color:#9e6a29;color:#f7d8a3}
+body.dark #calculator-error-summary button{color:#f7d8a3}
+body.dark #error,body.dark #learn-error,body.dark #scientific-error,body.dark #process-error,body.dark #batch-error,body.dark #diagram-guides-error,body.dark #diagram-drawing-error,body.dark .field-error{background:#3a191d;border-color:#8f3c45;color:#ffbcc2}
+body.dark .field-error{background:none;border:0}
+body.dark .input-notice{background:#182b40;border-left-color:#5b9bd5}
+body.dark .result-metrics>span,body.dark .ui-fixed-unit,body.dark #calculator-result-tools,body.dark .ui-task-layout .ui-method-notes summary{background:#1b2c40;border-color:var(--line);color:#e6eef8}
+body.dark .history-scroll,body.dark .property-table,body.dark .sat-table,body.dark #process-view table,body.dark #state-comparison-table{background:#121b28;color:#e6eef8}
+body.dark .property-table th,body.dark .sat-table th,body.dark #history th,body.dark #process-view th,body.dark #state-comparison-table th,body.dark .reference-comparison th{background:linear-gradient(#243449,#1d2b3e);border-color:#334a66;color:#dce9f8}
+body.dark .property-table td,body.dark .sat-table td,body.dark #history td,body.dark #process-view td,body.dark #state-comparison-table td,body.dark .reference-comparison td{border-color:#263950;color:#d6e4f5}
+body.dark .property-table td:nth-child(5){color:#fff}
+body.dark .property-table tr:nth-child(even),body.dark .sat-table tr:nth-child(even),body.dark #history tr:nth-child(even),body.dark #state-comparison-table td:nth-child(3n+3){background:#172334}
+body.dark .property-table tbody tr:hover,body.dark .sat-table tbody tr:hover,body.dark #history tbody tr:hover{background:#21344d}
+body.dark .property-table .group td,body.dark .glossary-row td{background:#1c2d42;color:#a8cef5;border-color:#334a66}
+body.dark #state-comparison-dialog,body.dark #copy-result-dialog{background:#162130;border-color:var(--line);color:#e6eef8}
+body.dark .diagram-state-item button[aria-pressed=true],body.dark .study-state-buttons button[aria-pressed=true],body.dark .study-selected>td,body.dark #cs-table tr[aria-selected=true]{background:#4a3515!important;border-color:#cf931f;color:#fff}
+body.dark .cc-editor-table [aria-selected=true],body.dark [data-cc-result-state][aria-selected=true]{background:#1f3d5e}
+body.dark #process-view{color:#dce8f6}
+body.dark #process-view .diagram-legend button{background:#1a283a;color:#dce8f6}
+body.dark .diagram-legend span,body.dark .notes,body.dark .diagram-path-note,body.dark #diagram-detail-status,body.dark #diagram-guide-legend,body.dark .setup-content small,body.dark .unavailable{color:#a8bcd4}
+body.dark #ui-back-to-tools{background:#1d2e44;border-color:#4b6d96;color:#e6eef8}
+body.dark .ui-primary-action,body.dark #calculate{background:#2c6eb0;border-color:#5f9ee0;color:#fff}
+body.dark .copy,body.dark .glossary-toggle:hover{color:#9cc4f0}
+body.dark #hints-toggle[aria-pressed=true]{background:#243c59;border-color:#5a85b8;color:#d6ebff}
+body.dark .calc-panel-chart svg .calc-chart-bg{fill:#121c29;stroke:#334a66}
+body.dark .calc-panel-chart svg .calc-chart-grid{stroke:#25364c}
+body.dark .calc-panel-chart svg .calc-chart-axis{fill:#9eb3cc}
+body.dark .calc-panel-chart svg .calc-chart-label{fill:#e6eef8}
+/* Keep Chart.js canvases light so dark-ink isoline annotations stay legible. */
+body.dark .diagram-stage,body.dark .study-chart{background:#f4f7fb;border-color:#3a5270;color:#18364e}
+body.dark .results-scroll,body.dark .setup-content,body.dark .history-scroll,body.dark .tabs,body.dark #help-view,body.dark #process-view,body.dark #batch-results,body.dark #process-result{scrollbar-color:#4a678a #131e2c}
+@media print{body.dark,body.dark .center-pane,body.dark .output-pane,body.dark .history-scroll,body.dark .property-table,body.dark .sat-table,body.dark #process-view,body.dark #process-view table{background:#fff!important;color:#000!important}body.dark .property-table td,body.dark .property-table th,body.dark .sat-table td,body.dark .sat-table th,body.dark #process-view td,body.dark #process-view th{background:#fff!important;color:#000!important;border-color:#888!important}}

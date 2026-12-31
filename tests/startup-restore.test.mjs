@@ -52,3 +52,12 @@ test('A visible absolute-pressure draft keeps its convention when the saved proj
  assert.deepEqual(result.pressure,before.pressure);assert.equal(result.form.a,'4.2');assert.equal(result.form.calculated,false);
  assert.equal(result.workspace.panels.turbine.inputs['process-p1'],'3.1');assert.equal(result.states,loaded.states);
 });
+test('Startup theme draft merges and keeps legacy gray flag synchronized',()=>{
+ const loaded=readProject(JSON.stringify(raw)),before={...initial(),theme:'blue',gray:false},current=structuredClone(before);current.theme='dark';
+ const darkMerged=mergeStartupDraft(loaded,before,current);
+ assert.equal(darkMerged.project.theme,'dark');assert.equal(darkMerged.project.gray,false);
+ const grayCurrent=structuredClone(before);grayCurrent.gray=true;delete grayCurrent.theme;
+ const grayBefore=structuredClone(before);delete grayBefore.theme;
+ const grayMerged=mergeStartupDraft(loaded,grayBefore,grayCurrent);
+ assert.equal(grayMerged.project.gray,true);assert.equal(grayMerged.project.theme,'gray');
+});

@@ -3,6 +3,7 @@ import {initialize} from '../src/engine.js';
 import {createTranslator} from '../src/i18n.js';
 import {CH_PANEL,CH_FIELDS,CH_CALCS} from '../src/channel-th-ui.js';
 import {calcPanelValues,calcPanelVisible,calcPanelCheck,calcPanelLineChart} from '../src/calc-panel-ui.js';
+import {readWorkspace} from '../src/workspace.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const catalogs=Object.fromEntries(['uk','en'].map(l=>[l,JSON.parse(fs.readFileSync(new URL(`../src/locales/${l}.json`,import.meta.url),'utf8'))]));
 globalThis.uiTranslator=createTranslator(catalogs,'uk');
@@ -34,4 +35,20 @@ test('Line chart escapes labels and skips non-finite points',()=>{
  const svg=calcPanelLineChart({series:[{label:'<a>',color:'#000',points:[[0,1],[1,NaN],[2,3]]}],xLabel:'x&y',yLabel:'q'});
  assert.ok(svg.includes('&lt;a&gt;')&&svg.includes('x&amp;y')&&!svg.includes('NaN'));
  assert.equal(calcPanelLineChart({series:[{label:'a',color:'#000',points:[]}],xLabel:'x',yLabel:'y'}),'');
+});
+test('Fuel-rod calc, bundle fields, workspace acceptance and English zero-Cyrillic check',()=>{
+ const fr=CH_CALCS['fuel-rod'].run(calcPanelValues(CH_PANEL,'fuel-rod',defaults));
+ assert.equal((fr.svg.match(/<path /g)||[]).length,4);assert.ok(fr.table.rows.length>=15);
+ assert.ok(!calcPanelVisible(CH_PANEL,'channel',{...defaults,geometry:'triangular'}).includes('D'));
+ assert.ok(calcPanelVisible(CH_PANEL,'channel',{...defaults,geometry:'triangular'}).includes('pitch'));
+ assert.ok(!calcPanelVisible(CH_PANEL,'channel',{...defaults,gridCount:'0'}).includes('gridK'));
+ assert.ok(calcPanelVisible(CH_PANEL,'channel',{...defaults,gridCount:'12'}).includes('gridK'));
+ const inputs=Object.fromEntries(Object.values(CH_FIELDS).map(([id,,,opts])=>['ch-'+id,opts?opts[0][0]:'1']));
+ for(const calc of Object.keys(CH_CALCS))assert.equal(readWorkspace({active:'channel',panels:{channel:{inputs:{...inputs,'ch-calc':calc},calculated:true}}}).panels.channel.inputs['ch-calc'],calc);
+ const enTr=createTranslator(catalogs,'en');
+ for(const calc of Object.keys(CH_CALCS)){
+  const r=CH_CALCS[calc].run(calcPanelValues(CH_PANEL,calc,defaults),(k,p)=>enTr.t(k,p));
+  const texts=[...r.rows.flatMap(([k,v,u])=>[enTr.t(k),typeof v==='string'?enTr.t(v):'',u?enTr.text(u):'']),...r.notes.map(n=>enTr.t(n)),r.svg||''];
+  for(const s of texts)assert.doesNotMatch(s,/[а-яіїєґ]{3,}/i,calc+': '+s);
+ }
 });

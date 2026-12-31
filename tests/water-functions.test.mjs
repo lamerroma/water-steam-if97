@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {initialize,calculate} from '../src/engine.js';
-import {parseFnLine,evaluateFnProgram,buildFnFormula,fnProgramCSV,FN_PROPERTIES,FN_ARGUMENTS,FnError,FN_MAX_POINTS} from '../src/water-functions.js';
+import {parseFnLine,evaluateFnProgram,buildFnFormula,fnProgramCSV,fnSeriesChartSVG,FN_PRESETS,FN_PROPERTIES,FN_ARGUMENTS,FnError,FN_MAX_POINTS} from '../src/water-functions.js';
 import {readWorkspace,WORKSPACE_PANELS} from '../src/workspace.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const catalogs=Object.fromEntries(['uk','en'].map(l=>[l,JSON.parse(fs.readFileSync(new URL(`../src/locales/${l}.json`,import.meta.url),'utf8'))]));
@@ -58,7 +58,7 @@ test('syntax and argument errors carry stable translated codes',()=>{
  for(const [text,code] of Object.entries(cases))assert.equal(err(text),code,text);
  assert.equal(evaluateFnProgram('h(p=1; t=-100)').lines[0].error.code,'engine');
  assert.throws(()=>parseFnLine('h(p=1;'),FnError);
- const codes=['expected','unexpectedEnd','unexpected','unknownFunction','duplicateArgument','wrongUnit','expectedArgument','unknownArgument','expectedModel','reservedName','badRange','tooManyPoints','unknownModel','saturationArgs','notNumber','unavailable','pairNeeded','unsupportedPair','regionNeedsPT','regionValue','regionExpansion','regionProperty','etaRange','etaNeedsP2','unknownVariable','mathDomain','oneRange','rangeAssign'];
+ const codes=['expected','unexpectedEnd','unexpected','unknownFunction','duplicateArgument','wrongUnit','expectedArgument','unknownArgument','expectedModel','reservedName','badRange','tooManyPoints','unknownModel','saturationArgs','notNumber','unavailable','pairNeeded','unsupportedPair','regionNeedsPT','regionValue','regionExpansion','regionProperty','etaRange','etaNeedsP2','unknownVariable','mathDomain','oneRange','rangeAssign','solveNoBracket','solveBadBounds'];
  for(const code of codes)for(const l of ['uk','en'])assert.ok(catalogs[l]['fn.error.'+code],l+' '+code);
  const src=fs.readFileSync(new URL('../src/water-functions.js',import.meta.url),'utf8');for(const m of src.matchAll(/fnFail\('([a-zA-Z]+)'/g))assert.ok(codes.includes(m[1]),'untranslated '+m[1]);
 });
@@ -74,4 +74,19 @@ test('every function and argument is documented in both languages; builder, CSV 
  assert.equal(w.panels.functions.inputs['fn-model'],'IAPWS-95');
  assert.throws(()=>readWorkspace({active:'functions',panels:{functions:{inputs:{'fn-model':'X'},calculated:false}}}));
  assert.throws(()=>readWorkspace({active:'functions',panels:{functions:{inputs:{'fn-b-prop':'h'},calculated:false}}}));
+});
+test('solve(), range SVG charts and presets work end-to-end',()=>{
+ const prog=evaluateFnProgram('t_res = solve(h(p=1; t=tx) = 2943.222165; tx = 100..400)\np_150 = solve(tsat(p=px) - 150; px = 0.1..2)\ncp(p=1; t=100..200 step 50)');
+ assert.equal(prog.lines[0].error,undefined);near(prog.lines[0].value,250,1e-4);assert.deepEqual(prog.lines[0].notes,['solved']);
+ assert.equal(prog.lines[1].error,undefined);near(prog.lines[1].value,calculate('satt',423.15).saturation.p,1e-5);
+ const svg=fnSeriesChartSVG(prog.lines[2],{argUnit:'°C',valUnit:'kJ/(kg·K)'});
+ assert.match(svg,/^<svg[^>]+viewBox/);assert.equal(fnSeriesChartSVG(prog.lines[0]),'');
+ assert.equal(err('solve(h(p=1; t=tx) = 9999; tx = 100..200)'),'solveNoBracket');
+ assert.equal(err('solve(tx - 1; tx = 5..5)'),'solveBadBounds');
+ assert.equal(err('solve = 5'),'reservedName');
+ for(const [key,text] of Object.entries(FN_PRESETS)){
+  const res=evaluateFnProgram(text);
+  assert.ok(res.lines.length>0,key);
+  assert.equal(res.lines.filter(l=>l.error).length,0,key+': '+JSON.stringify(res.lines.filter(l=>l.error)));
+ }
 });
