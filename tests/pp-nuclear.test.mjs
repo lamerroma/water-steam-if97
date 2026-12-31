@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {initialize,calculate} from '../src/engine.js';
-import {ppnDecayFraction,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry} from '../src/pp-nuclear.js';
+import {ppnDecayFraction,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry,ppnXenon,ppnNaturalCirc} from '../src/pp-nuclear.js';
 await initialize(fs.readFileSync(new URL('../vendor/seuif97_bg.wasm',import.meta.url)));
 const close=(a,b,rel=1e-4)=>assert.ok(Math.abs(a-b)<=rel*Math.max(1,Math.abs(b)),`${a} vs ${b}`);
 const integrate=(model,P0,T0,opts,a,b)=>{
@@ -49,4 +49,32 @@ test('Primary coolant pH_T: pure water, Mesmer pKa, VVER and PWR charge balance'
  const highT=ppnWaterChemistry({mode:'vver',p:15.7,T:593.15,h3bo3Gkg:3,kMgkg:10});
  assert.ok(highT.notes.includes('pp.note.chemHighT'));
  assert.throws(()=>ppnWaterChemistry({mode:'vver',p:15.7,T:623.15,h3bo3Gkg:3,kMgkg:10}),/chemState/);
+});
+test('Xenon-135 iodine pit: scram peak, dead-time window, steady state and degenerate mu1 === lambda_I',()=>{
+ const scram=ppnXenon({phi0:3e13,powerFinalPct:0,sigmaXMb:2,sfSa:.6,rhoMarginPct:4,hours:72});
+ close(scram.rhoEq0,2.943,.01);close(scram.rhoPeakPct,4.821,.01);close(scram.tPeakH,7.75,.02);
+ assert.ok(scram.deadHours>12&&scram.deadHours<16&&scram.tEnterH>1&&scram.tExitH>scram.tPeakH);
+ assert.ok(scram.notes.includes('pp.note.xenonDeadTime'));
+ const step50=ppnXenon({phi0:3e13,powerFinalPct:50,sigmaXMb:2,sfSa:.6,rhoMarginPct:4,hours:72});
+ assert.ok(step50.rhoPeakPct<scram.rhoPeakPct&&step50.rhoPeakPct>step50.rhoEq0&&step50.deadHours===0);
+ const steady=ppnXenon({phi0:3e13,powerFinalPct:100,sigmaXMb:2,sfSa:.6,rhoMarginPct:4,hours:72});
+ close(steady.rhoPeakPct,steady.rhoEq0,1e-6);close(steady.rhoEq1,steady.rhoEq0,1e-9);
+ // Degenerate case: mu1 === lambda_I => phi1 = (lambda_I - lambda_X)/sigma_X.
+ const phiDeg=(Math.LN2/(6.57*3600)-Math.LN2/(9.14*3600))/2e-18;
+ const deg=ppnXenon({phi0:3e13,powerFinalPct:100*phiDeg/3e13,sigmaXMb:2,sfSa:.6,rhoMarginPct:4,hours:48});
+ assert.ok(Number.isFinite(deg.rhoPeakPct)&&deg.rhoPeakPct>deg.rhoEq0);
+});
+test('Natural circulation: VVER-1000/440/AP1000 force balance and boiling limit',()=>{
+ const v1000=ppnNaturalCirc({p:15.7,Tcold:558.15,dH:7.5,Gnom:17600,dpNom:.65,Qcore:60});
+ assert.equal(v1000.boiling,false);
+ assert.ok(v1000.op.flowPct>4&&v1000.op.flowPct<7);
+ close(v1000.op.dpDrive,v1000.op.dpLoss,1e-2);
+ assert.ok(v1000.Qmax>500&&v1000.curve.length===20);
+ const v440=ppnNaturalCirc({p:12.26,Tcold:540.15,dH:6.5,Gnom:9800,dpNom:.45,Qcore:28});
+ assert.equal(v440.boiling,false);assert.ok(v440.op.flowPct>4&&v440.op.flowPct<7);
+ const ap=ppnNaturalCirc({p:15.51,Tcold:554.15,dH:8.2,Gnom:14500,dpNom:.7,Qcore:68});
+ assert.equal(ap.boiling,false);assert.ok(ap.op.flowPct>4&&ap.op.flowPct<7);
+ const boil=ppnNaturalCirc({p:15.7,Tcold:558.15,dH:7.5,Gnom:17600,dpNom:.65,Qcore:1000});
+ assert.equal(boil.boiling,true);assert.ok(boil.notes.includes('pp.note.ncBoiling'));
+ assert.throws(()=>ppnNaturalCirc({p:15.7,Tcold:620,dH:7.5,Gnom:17600,dpNom:.65,Qcore:60}),/ncSubcooled/);
 });

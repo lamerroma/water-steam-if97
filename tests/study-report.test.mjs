@@ -106,3 +106,18 @@ test('report renders Stage 3 safety, chemistry, critical-flow and solve/chart fu
   if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
  }
 });
+test('report renders Stage 4 xenon and natural-circulation blocks cleanly',()=>{
+ const report=readStudyReport({author:'ONPU',entries:[
+  {kind:'power-plant',model:'IF97',title:'Xe-135',comment:'',input:{'pp-calc':'xenon'}},
+  {kind:'power-plant',model:'IF97',title:'NC',comment:'',input:{'pp-calc':'natural-circ'}}
+ ]});
+ for(const lang of ['uk','en']){
+  const tr=createTranslator(catalogs,lang);
+  const html=studyReportHTML('Stage 4',report,{language:lang,translate:(k,p)=>tr.t(k,p)});
+  assert.ok((html.match(/<svg viewBox=/g)||[]).length>=2);
+  assert.ok(html.includes(lang==='en'?'Peak poisoning':'Максимум отруєння'));
+  assert.ok(html.includes(lang==='en'?'Natural circulation flow':'Витрата природної циркуляції'));
+  assert.ok(html.includes("default-src 'none'"));
+  if(lang==='en')assert.doesNotMatch(html.replace(/<title>.*?<\/title>/,''),/[а-яіїєґ]{3,}/i);
+ }
+});

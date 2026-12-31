@@ -219,3 +219,107 @@ export function ppnWaterChemistry({mode='vver',p=15.7,T=573.15,h3bo3Gkg=3,kMgkg=
  if(cB>.05)notes.push('pp.note.chemPolyborate');
  return {mode,op,ref25,bPpm:bPpmVal,h3bo3Gkg:h3bo3Val,cB,cAlk,curve,notes};
 }
+
+const PPN_GAMMA_I=.0639;
+const PPN_GAMMA_X=.00237;
+const PPN_LI=Math.LN2/(6.57*3600);
+const PPN_LX=Math.LN2/(9.14*3600);
+
+// Xenon-135 / Iodine-135 transient poisoning (U-235 thermal fission; Lamarsh / Duderstadt & Hamilton).
+// Concentrations are normalized by macroscopic fission cross-section Σf (I/Σf, X/Σf).
+export function ppnXenon({phi0=3e13,powerFinalPct=0,sigmaXMb=2,sfSa=.6,rhoMarginPct=4,hours=72}={}){
+ if(!(phi0>0&&Number.isFinite(phi0)))throw Error('pp.error.coefficient');
+ if(!(powerFinalPct>=0&&powerFinalPct<=150&&Number.isFinite(powerFinalPct)))throw Error('pp.error.coefficient');
+ if(!(sigmaXMb>0&&Number.isFinite(sigmaXMb))||!(sfSa>=.1&&sfSa<=1&&Number.isFinite(sfSa)))throw Error('pp.error.coefficient');
+ if(!(rhoMarginPct>=0&&Number.isFinite(rhoMarginPct))||!(hours>=1&&hours<=240&&Number.isFinite(hours)))throw Error('pp.error.time');
+ const sigmaX=sigmaXMb*1e-18,phi1=phi0*(powerFinalPct/100);
+ const mu0=PPN_LX+sigmaX*phi0,mu1=PPN_LX+sigmaX*phi1;
+ const I0=PPN_GAMMA_I*phi0/PPN_LI,X0=(PPN_GAMMA_I+PPN_GAMMA_X)*phi0/mu0;
+ const I1=PPN_GAMMA_I*phi1/PPN_LI,X1=(PPN_GAMMA_I+PPN_GAMMA_X)*phi1/mu1;
+ const xeAt=tSec=>{
+  const dI=I0-I1,dMu=mu1-PPN_LI;
+  const transfer=Math.abs(dMu)<1e-11?PPN_LI*dI*tSec*Math.exp(-PPN_LI*tSec):(PPN_LI*dI/dMu)*(Math.exp(-PPN_LI*tSec)-Math.exp(-mu1*tSec));
+  const X=X1+(X0-X1)*Math.exp(-mu1*tSec)+transfer;
+  const I=I1+dI*Math.exp(-PPN_LI*tSec);
+  const rhoPct=100*sfSa*sigmaX*Math.max(X,0);
+  return {tSec,I,X,rhoPct};
+ };
+ const rhoEq0=xeAt(0).rhoPct,rhoEq1=100*sfSa*sigmaX*X1,tMax=hours*3600;
+ let bestIdx=0,bestRho=-1;
+ const scanN=240,step=tMax/scanN;
+ for(let i=0;i<=scanN;i++){const v=xeAt(i*step).rhoPct;if(v>bestRho){bestRho=v;bestIdx=i;}}
+ let ga=Math.max(0,(bestIdx-1)*step),gb=Math.min(tMax,(bestIdx+1)*step);
+ const phiG=(Math.sqrt(5)-1)/2;
+ let gc=gb-phiG*(gb-ga),gd=ga+phiG*(gb-ga),fc=xeAt(gc).rhoPct,fd=xeAt(gd).rhoPct;
+ for(let i=0;i<30;i++){if(fc<fd){ga=gc;gc=gd;fc=fd;gd=ga+phiG*(gb-ga);fd=xeAt(gd).rhoPct;}else{gb=gd;gd=gc;fd=fc;gc=gb-phiG*(gb-ga);fc=xeAt(gc).rhoPct;}}
+ const tPeakSec=(ga+gb)/2,rhoPeakPct=xeAt(tPeakSec).rhoPct;
+ let tEnter=null,tExit=null,deadHours=0;
+ if(rhoMarginPct>0&&rhoPeakPct>rhoMarginPct){
+  if(rhoEq0>=rhoMarginPct)tEnter=0;
+  else{
+   let lo=0,hi=tPeakSec;
+   for(let i=0;i<50;i++){const mid=(lo+hi)/2;if(xeAt(mid).rhoPct<rhoMarginPct)lo=mid;else hi=mid;}
+   tEnter=(lo+hi)/2;
+  }
+  const tExitLimit=Math.max(tMax,140*3600);
+  if(xeAt(tExitLimit).rhoPct<rhoMarginPct){
+   let lo=tPeakSec,hi=tExitLimit;
+   for(let i=0;i<55;i++){const mid=(lo+hi)/2;if(xeAt(mid).rhoPct>rhoMarginPct)lo=mid;else hi=mid;}
+   tExit=(lo+hi)/2;
+   deadHours=(tExit-tEnter)/3600;
+  }else deadHours=null;
+ }
+ const curve=[];
+ for(let i=0;i<=60;i++){const h=hours*i/60,pt=xeAt(h*3600);curve.push({h,rhoPct:pt.rhoPct,margin:rhoMarginPct});}
+ const rawMilestones=[0,2,4,6,8,10,12,16,24,36,48,72,96,120,168,240].filter(h=>h<=hours);
+ const tPeakH=tPeakSec/3600;
+ rawMilestones.push(+tPeakH.toFixed(2));
+ const milestones=[...new Set(rawMilestones)].sort((a,b)=>a-b).map(h=>{const pt=xeAt(h*3600);return {h,rhoPct:pt.rhoPct,relX:X0>0?pt.X/X0:0,relI:I0>0?pt.I/I0:0};});
+ const notes=['pp.note.xenon'];
+ if(rhoMarginPct>0&&rhoPeakPct>rhoMarginPct)notes.push('pp.note.xenonDeadTime');
+ return {phi0,phi1,powerFinalPct,sigmaXMb,sfSa,rhoMarginPct,hours,rhoEq0,rhoEq1,tPeakH,rhoPeakPct,tEnterH:tEnter==null?null:tEnter/3600,tExitH:tExit==null?null:tExit/3600,deadHours,curve,milestones,notes};
+}
+
+// Single-phase natural circulation loop steady-state balance on IF97 properties.
+// Driving head Δρ·g·ΔH balanced against loop hydraulic resistance calibrated at (Gnom, dpNom).
+export function ppnNaturalCirc({p=15.7,Tcold=558.15,dH=7.5,Gnom=17600,dpNom=.65,Qcore=60}={}){
+ if(!(p>=.1&&p<22&&Number.isFinite(p)))throw Error('pp.error.pressure');
+ if(!(Tcold>273.15&&Number.isFinite(Tcold)))throw Error('pp.error.temperature');
+ if(!(dH>0&&Number.isFinite(dH))||!(Gnom>0&&Number.isFinite(Gnom))||!(dpNom>0&&Number.isFinite(dpNom))||!(Qcore>0&&Number.isFinite(Qcore)))throw Error('pp.error.coefficient');
+ const sat=calculate('px',p,0).state,cold=calculate('pt',p,Tcold).state;
+ if(!sat||!cold||cold.T>=sat.T-1)throw Error('pp.error.ncSubcooled');
+ const Kloop=2*cold.rho*(dpNom*1e6)/(Gnom*Gnom);
+ const dpDriveMax=Math.max(cold.rho-sat.rho,0)*9.80665*dH;
+ const Gmax=Math.sqrt((cold.rho+sat.rho)*dpDriveMax/Kloop);
+ const Qmax=Gmax*(sat.h-cold.h)/1e3;
+ const solveAtQ=qMW=>{
+  if(qMW>=Qmax*.9999)return null;
+  const Gmin=(qMW*1e3)/(sat.h-cold.h);
+  const evalG=G=>{
+   const hHot=cold.h+(qMW*1e3)/G,hot=calculate('ph',p,hHot).state;
+   const dpDrive=Math.max(cold.rho-hot.rho,0)*9.80665*dH;
+   const dpLoss=Kloop*G*G/(cold.rho+hot.rho);
+   return {val:dpDrive-dpLoss,hot,dpDrive,dpLoss};
+  };
+  let lo=Gmin*1.0001,hi=Math.max(Gmax*1.1,Gmin*4);
+  let rLo=evalG(lo),rHi=evalG(hi);
+  if(rLo.val<0)return null;
+  while(rHi.val>0&&hi<Gnom){hi*=2;rHi=evalG(hi);}
+  if(rHi.val>0)return null;
+  for(let i=0;i<55;i++){
+   const mid=(lo+hi)/2,rm=evalG(mid);
+   if(rm.val>0)lo=mid;else hi=mid;
+   if(hi-lo<1e-6*Math.max(1,mid))break;
+  }
+  const G=(lo+hi)/2,fin=evalG(G);
+  return {Q:qMW,G,flowPct:100*G/Gnom,Thot:fin.hot.T,dT:fin.hot.T-cold.T,subcooling:sat.T-fin.hot.T,dpDrive:fin.dpDrive,dpLoss:fin.dpLoss,rhoHot:fin.hot.rho};
+ };
+ const op=solveAtQ(Qcore),curve=[],tableRows=[];
+ for(let i=1;i<=20;i++){
+  const q=Qmax*(.05+.90*(i-1)/19),pt=solveAtQ(q);
+  if(pt){curve.push({Q:pt.Q,ThotC:pt.Thot-273.15,TsatC:sat.T-273.15});if(i%2===1||i===20)tableRows.push(pt);}
+ }
+ const notes=['pp.note.naturalCirc'];
+ if(!op)notes.push('pp.note.ncBoiling');
+ return {p,Tcold,Tsat:sat.T,dH,Gnom,dpNom,Qcore,Kloop,Qmax,Gmax,boiling:!op,op,curve,tableRows,notes};
+}

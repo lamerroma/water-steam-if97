@@ -35,9 +35,22 @@ test('Thermal schemes include schematic SVG, h–s extraSvg, exergy table and ze
 });
 test('Stage 3 nuclear safety and chemistry panels render SVGs with zero EN Cyrillic',()=>{
  const enTr=createTranslator(catalogs,'en');
- for(const calc of ['decay-heat','pressurizer','water-chemistry']){
+ for(const calc of ['decay-heat','pressurizer','water-chemistry','xenon','natural-circ']){
   const r=PP_CALCS[calc].run(calcPanelValues(PP_PANEL,calc,defaults),(k,p)=>enTr.t(k,p));
   assert.match(r.svg,/^<svg[^>]+viewBox/);
   for(const text of [r.svg,...r.rows.map(([k])=>enTr.t(k)),...r.notes.map(n=>enTr.t(n))])assert.doesNotMatch(text,/[а-яіїєґ]{3,}/i,calc+': '+text);
+ }
+});
+test('All power-plant reactor presets translate, validate and run cleanly',()=>{
+ const enTr=createTranslator(catalogs,'en');
+ for(const [calc,spec] of Object.entries(PP_CALCS)){
+  for(const pr of spec.presets||[]){
+   for(const l of ['uk','en'])assert.ok(catalogs[l][pr.label],l+' '+pr.label);
+   assert.doesNotMatch(enTr.t(pr.label),/[а-яіїєґ]{3,}/i,pr.label);
+   const raw={...defaults,...Object.fromEntries(Object.entries(pr.values).map(([k,v])=>[k,String(v)]))};
+   const values=calcPanelValues(PP_PANEL,calc,raw);
+   assert.equal(calcPanelCheck(PP_PANEL,calc,values),null,calc+' '+pr.label);
+   assert.ok(spec.run(values,(k,p)=>enTr.t(k,p)).rows.length>3,calc+' '+pr.label);
+  }
  }
 });

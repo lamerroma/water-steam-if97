@@ -4,7 +4,7 @@ import {ppdHeatingGraph,ppdChpTurbine} from './pp-chp.js';
 import {ppkCondenser,ppkCoolingTower} from './pp-condenser.js';
 import {ppsScheme} from './pp-scheme.js';
 import {ppSchemeDiagramSVG} from './pp-scheme-svg.js';
-import {PPN_DECAY_MODELS,PPN_PZR_MODES,PPN_CHEM_MODES,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry} from './pp-nuclear.js';
+import {PPN_DECAY_MODELS,PPN_PZR_MODES,PPN_CHEM_MODES,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry,ppnXenon,ppnNaturalCirc} from './pp-nuclear.js';
 import {calcPanelLineChart} from './calc-panel-core.js';
 // Pure (DOM-free) power-plant specification shared by the UI panel and report engine.
 // Base units: pressure MPa (abs), temperature °C, mass flow kg/s, length m.
@@ -36,7 +36,9 @@ export const PP_FIELDS={
  pzrDv:['pzrDv','м³',4],pzrVloop:['pzrVloop','м³',370],pzrT1:['pzrT1','°C',305,null,'temperature','C'],pzrT2:['pzrT2','°C',315,null,'temperature','C'],pzrTspray:['pzrTspray','°C',290,null,'temperature','C'],
  chMode:['chMode','',null,PPN_CHEM_MODES.map(v=>[v,'pp.chMode.'+v])],
  chP:['chP','МПа',15.7,null,'pressure','MPa'],chT:['chT','°C',300,null,'temperature','C'],
- chH3bo3:['chH3bo3','г/кг',3],chK:['chK','мг/кг',10],chB:['chB','ppm',524],chLi:['chLi','ppm',1.8]
+ chH3bo3:['chH3bo3','г/кг',3],chK:['chK','мг/кг',10],chB:['chB','ppm',524],chLi:['chLi','ppm',1.8],
+ xePhi0:['xePhi0','pp.u.flux',3e13],xePfinal:['xePfinal','%',0],xeSigma:['xeSigma','pp.u.mbarn',2],xeSfSa:['xeSfSa','',.6],xeMargin:['xeMargin','%',4],xeHours:['xeHours','год',72],
+ ncP:['ncP','МПа',15.7,null,'pressure','MPa'],ncTcold:['ncTcold','°C',285,null,'temperature','C'],ncDh:['ncDh','м',7.5,null,'length','m'],ncGnom:['ncGnom','кг/с',17600],ncDpNom:['ncDpNom','МПа',.65,null,'pressure','MPa'],ncQ:['ncQ','МВт',60]
 };
 const ppSpecRow=(k,v,u='')=>['pp.r.'+k,v,u];
 const ppSpecQuality=x=>x!=null&&x<1?x:null;
@@ -120,6 +122,12 @@ export const PP_CALCS={
   const svg=calcPanelLineChart({series:[{label:t('pp.chart.decayP'),color:'#c0392b',points:r.curve}],xLabel:t('pp.chart.tHours'),yLabel:t('pp.chart.powerMW')});
   return {rows,table,svg,notes:r.notes};}},
  pressurizer:{group:'nuclear',fields:['pzrP1','pzrVtot','pzrVw1','pzrMode','pzrDv','pzrVloop','pzrT1','pzrT2','pzrTspray'],
+  presets:[
+   {label:'pp.preset.pzrVverIn',values:{pzrP1:15.7,pzrVtot:79,pzrVw1:55,pzrMode:'volume',pzrDv:4,pzrTspray:290}},
+   {label:'pp.preset.pzrVverOut',values:{pzrP1:15.7,pzrVtot:79,pzrVw1:55,pzrMode:'volume',pzrDv:-4,pzrTspray:290}},
+   {label:'pp.preset.pzrVver440',values:{pzrP1:12.26,pzrVtot:44,pzrVw1:28,pzrMode:'volume',pzrDv:2.5,pzrTspray:267}},
+   {label:'pp.preset.pzrAp1000',values:{pzrP1:15.51,pzrVtot:59.5,pzrVw1:36,pzrMode:'volume',pzrDv:3,pzrTspray:281}}
+  ],
   visible:v=>PP_CALCS.pressurizer.fields.filter(k=>{
    const mode=v.pzrMode||'volume';
    if(k==='pzrDv')return mode==='volume';
@@ -134,6 +142,12 @@ export const PP_CALCS={
    const svg=calcPanelLineChart({series:[{label:t('pp.chart.pIsen'),color:'#c0392b',dash:true,points:r.curve.map(pt=>[pt.dv,pt.pIsen])},{label:t('pp.chart.pEq'),color:'#365e90',points:r.curve.map(pt=>[pt.dv,pt.pEq])}],xLabel:t('pp.chart.dv'),yLabel:t('pp.chart.pMPa'),yFromZero:false});
    return {rows,svg,notes:r.notes};}},
  'water-chemistry':{group:'nuclear',fields:['chMode','chP','chT','chH3bo3','chK','chB','chLi'],
+  presets:[
+   {label:'pp.preset.chemBoc',values:{chMode:'vver',chP:15.7,chT:300,chH3bo3:8,chK:18}},
+   {label:'pp.preset.chemMoc',values:{chMode:'vver',chP:15.7,chT:300,chH3bo3:3,chK:10}},
+   {label:'pp.preset.chemEoc',values:{chMode:'vver',chP:15.7,chT:300,chH3bo3:.2,chK:2}},
+   {label:'pp.preset.chemAp1000',values:{chMode:'pwr',chP:15.51,chT:300,chB:524,chLi:1.8}}
+  ],
   visible:v=>PP_CALCS['water-chemistry'].fields.filter(k=>{
    const mode=v.chMode||'vver';
    if(k==='chH3bo3'||k==='chK')return mode==='vver';
@@ -146,7 +160,37 @@ export const PP_CALCS={
     ppSpecRow('chPkw',r.op.pKw),ppSpecRow('chEps',r.op.eps),ppSpecRow('chPkaB',r.op.pKaB),ppSpecRow('chBppm',r.bPpm,'ppm'),ppSpecRow('chH3bo3',r.h3bo3Gkg,'г/кг'),
     ppSpecRow('chBorate',r.op.borateShare*100,'%'),ppSpecRow('chIonic',r.op.I*1e3,'ммоль/кг'),ppSpecRow('chGamma1',r.op.gamma1)];
    const svg=calcPanelLineChart({series:[{label:'pH_T',color:'#365e90',points:r.curve.map(pt=>[pt.tC,pt.pH])},{label:'pH_n',color:'#7f8c8d',dash:true,points:r.curve.map(pt=>[pt.tC,pt.pHn])}],xLabel:t('pp.chart.tempC'),yLabel:'pH',yFromZero:false});
-   return {rows,svg,notes:r.notes};}}
+   return {rows,svg,notes:r.notes};}},
+ xenon:{group:'nuclear',fields:['xePhi0','xePfinal','xeSigma','xeSfSa','xeMargin','xeHours'],
+  presets:[
+   {label:'pp.preset.xeVverScram',values:{xePhi0:3e13,xePfinal:0,xeSigma:2,xeSfSa:.6,xeMargin:4,xeHours:72}},
+   {label:'pp.preset.xeVver50',values:{xePhi0:3e13,xePfinal:50,xeSigma:2,xeSfSa:.6,xeMargin:4,xeHours:72}},
+   {label:'pp.preset.xeVver440',values:{xePhi0:2.2e13,xePfinal:0,xeSigma:2,xeSfSa:.58,xeMargin:3.5,xeHours:72}}
+  ],
+  run:(v,translate)=>{
+   const t=ppSpecTr(translate),r=ppnXenon({phi0:v.xePhi0,powerFinalPct:v.xePfinal,sigmaXMb:v.xeSigma,sfSa:v.xeSfSa,rhoMarginPct:v.xeMargin,hours:v.xeHours});
+   const rows=[ppSpecRow('xeRho0',r.rhoEq0,'%'),ppSpecRow('xeRhoPeak',r.rhoPeakPct,'%'),ppSpecRow('xeTpeak',r.tPeakH,'год'),ppSpecRow('xeRhoInf',r.rhoEq1,'%'),
+    ppSpecRow('xeTenter',r.tEnterH,'год'),ppSpecRow('xeTexit',r.tExitH,'год'),ppSpecRow('xeDeadTime',r.deadHours,'год')];
+   const table={columns:[['pp.c.tCool','год'],['pp.c.xeRho','%'],['pp.c.xeRelX',''],['pp.c.xeRelI','']],
+    rows:r.milestones.map(m=>[m.h,m.rhoPct,m.relX,m.relI])};
+   const svg=calcPanelLineChart({series:[{label:t('pp.chart.xeRho'),color:'#c0392b',points:r.curve.map(pt=>[pt.h,pt.rhoPct])},{label:t('pp.chart.xeMargin'),color:'#365e90',dash:true,points:r.curve.map(pt=>[pt.h,pt.margin])}],xLabel:t('pp.chart.tHours'),yLabel:t('pp.chart.xePct')});
+   return {rows,table,svg,notes:r.notes};}},
+ 'natural-circ':{group:'nuclear',fields:['ncP','ncTcold','ncDh','ncGnom','ncDpNom','ncQ'],
+  presets:[
+   {label:'pp.preset.ncVver1000',values:{ncP:15.7,ncTcold:285,ncDh:7.5,ncGnom:17600,ncDpNom:.65,ncQ:60}},
+   {label:'pp.preset.ncVver440',values:{ncP:12.26,ncTcold:267,ncDh:6.5,ncGnom:9800,ncDpNom:.45,ncQ:28}},
+   {label:'pp.preset.ncAp1000',values:{ncP:15.51,ncTcold:281,ncDh:8.2,ncGnom:14500,ncDpNom:.7,ncQ:68}}
+  ],
+  run:(v,translate)=>{
+   const t=ppSpecTr(translate),r=ppnNaturalCirc({p:v.ncP,Tcold:v.ncTcold+PP_SPEC_K,dH:v.ncDh,Gnom:v.ncGnom,dpNom:v.ncDpNom,Qcore:v.ncQ});
+   const rows=[ppSpecRow('ncTsat',r.Tsat-PP_SPEC_K,'°C'),ppSpecRow('ncQmax',r.Qmax,'МВт'),ppSpecRow('ncGmax',r.Gmax,'кг/с'),
+    ppSpecRow('ncG',r.op?r.op.G:null,'кг/с'),ppSpecRow('ncFlowPct',r.op?r.op.flowPct:null,'%'),
+    ppSpecRow('ncThot',r.op?r.op.Thot-PP_SPEC_K:null,'°C'),ppSpecRow('ncDt',r.op?r.op.dT:null,'K'),
+    ppSpecRow('ncSubcool',r.op?r.op.subcooling:null,'K'),ppSpecRow('ncDpDrive',r.op?r.op.dpDrive/1e3:null,'кПа')];
+   const table={columns:[['pp.c.ncQ','МВт'],['pp.c.ncG','кг/с'],['pp.c.ncPct','%'],['pp.c.ncThot','°C'],['pp.c.ncSubcool','K']],
+    rows:r.tableRows.map(pt=>[pt.Q,pt.G,pt.flowPct,pt.Thot-PP_SPEC_K,pt.subcooling])};
+   const svg=calcPanelLineChart({series:[{label:t('pp.chart.ncThot'),color:'#c0392b',points:r.curve.map(pt=>[pt.Q,pt.ThotC])},{label:t('pp.chart.ncTsat'),color:'#365e90',dash:true,points:r.curve.map(pt=>[pt.Q,pt.TsatC])}],xLabel:t('pp.chart.powerMW'),yLabel:t('pp.chart.tempC'),yFromZero:false});
+   return {rows,table,svg,notes:r.notes};}}
 };
 export const PP_GROUPS=['turbine','ccgt','chp','cooling','schemes','nuclear'];
 export const PP_PANEL={action:'power-plant',prefix:'pp',i18n:'pp',fields:PP_FIELDS,calcs:PP_CALCS,groups:PP_GROUPS};

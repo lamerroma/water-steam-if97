@@ -51,6 +51,11 @@ export const CH_CALCS={
    ['ch.r.w3',w3.q/1e3,'кВт/м²'],['ch.r.dnbrW3',v.q>0?w3.q/(v.q*1e3):null,''],['ch.r.zuber',z/1e3,'кВт/м²']);
   return {rows,notes:[...new Set([...b.notes,...okb.notes,...w3.notes])]};}},
  'channel':{group:'channel',fields:['p','tin','G','geometry','D','rodD','pitch','L','qAvg','shape','Le','roughness','nodes','voidMethod','frictionMethod','boilingMethod','chfMethod','subcooledVoid','gridCount','gridK'],
+  presets:[
+   {label:'ch.preset.vver1000',values:{p:15.7,tin:290,G:3500,geometry:'triangular',rodD:9.1,pitch:12.75,L:3.53,Le:4.1,qAvg:600,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:15,gridK:.8}},
+   {label:'ch.preset.vver440',values:{p:12.26,tin:267,G:2600,geometry:'triangular',rodD:9.1,pitch:12.2,L:2.42,Le:2.8,qAvg:430,shape:'cosine',chfMethod:'bezrukov-astakhov',subcooledVoid:'saha-zuber-levy',gridCount:10,gridK:.8}},
+   {label:'ch.preset.ap1000',values:{p:15.51,tin:280.7,G:3600,geometry:'square',rodD:9.5,pitch:12.6,L:4.27,Le:4.9,qAvg:580,shape:'cosine',chfMethod:'w3',subcooledVoid:'saha-zuber-levy',gridCount:10,gridK:.9}}
+  ],
   visible:v=>CH_CALCS.channel.fields.filter(k=>{
    if(k==='Le')return v.shape==='cosine';
    if(k==='D')return (v.geometry||'tube')==='tube';
@@ -74,6 +79,11 @@ export const CH_CALCS={
   const svg=calcPanelLineChart({series:[{label:t('ch.chart.q'),color:'#365e90',points:r.nodes.map(n=>[n.z,n.q/1e3])},{label:t('ch.chart.qchf'),color:'#c0392b',dash:true,points:r.nodes.map(n=>[n.z,n.qchf/1e3])}],xLabel:t('ch.chart.z'),yLabel:t('ch.chart.flux')});
   return {rows,table,svg,notes:[...r.notes,'ch.note.constantPressure']};}},
  'fuel-rod':{group:'channel',fields:['qLinear','tf','hCoolant','rodD','cladThick','gapH','dPellet','dHole','cladMat','densityTD'],
+  presets:[
+   {label:'ch.preset.vver1000Avg',values:{qLinear:17.5,tf:305,hCoolant:35,rodD:9.1,cladThick:.65,gapH:6,dPellet:7.57,dHole:1.4,cladMat:'e110',densityTD:95}},
+   {label:'ch.preset.vver1000Hot',values:{qLinear:42,tf:320,hCoolant:40,rodD:9.1,cladThick:.65,gapH:8,dPellet:7.57,dHole:1.4,cladMat:'e110',densityTD:95}},
+   {label:'ch.preset.ap1000Rod',values:{qLinear:18.7,tf:300,hCoolant:35,rodD:9.5,cladThick:.57,gapH:6,dPellet:8.19,dHole:0,cladMat:'zry4',densityTD:95.5}}
+  ],
   run:(v,translate)=>{
   const t=chSpecTr(translate);
   const r=chFuelRod({qLinear:v.qLinear*1e3,Tf:v.tf+CH_SPEC_K,hCoolant:v.hCoolant*1e3,dOut:v.rodD/1000,cladThickness:v.cladThick/1000,gapH:v.gapH*1e3,dPellet:v.dPellet/1000,dHole:v.dHole/1000,cladMaterial:v.cladMat,densityTD:v.densityTD/100});
@@ -95,6 +105,11 @@ export const CH_CALCS={
   ],xLabel:t('ch.chart.r'),yLabel:t('ch.chart.T'),yFromZero:false});
   return {rows,table,svg,notes:r.notes};}},
  'critical-flow':{group:'flow',fields:['cfInlet','cfP0','cfT0','cfX0','cfArea'],
+  presets:[
+   {label:'ch.preset.vverCold',values:{cfInlet:'subcooled',cfP0:15.7,cfT0:290,cfArea:100}},
+   {label:'ch.preset.vverHot',values:{cfInlet:'subcooled',cfP0:15.7,cfT0:320,cfArea:100}},
+   {label:'ch.preset.vverSg',values:{cfInlet:'two-phase',cfP0:6.27,cfX0:.05,cfArea:100}}
+  ],
   visible:v=>CH_CALCS['critical-flow'].fields.filter(k=>(k!=='cfT0'||(v.cfInlet||'subcooled')==='subcooled')&&(k!=='cfX0'||v.cfInlet==='two-phase')),
   run:(v,translate)=>{
   const t=chSpecTr(translate),inletKind=v.cfInlet||'subcooled';

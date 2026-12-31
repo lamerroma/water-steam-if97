@@ -51,4 +51,14 @@ test('Fuel-rod calc, bundle fields, workspace acceptance and English zero-Cyrill
   const texts=[...r.rows.flatMap(([k,v,u])=>[enTr.t(k),typeof v==='string'?enTr.t(v):'',u?enTr.text(u):'']),...r.notes.map(n=>enTr.t(n)),r.svg||''];
   for(const s of texts)assert.doesNotMatch(s,/[а-яіїєґ]{3,}/i,calc+': '+s);
  }
+ for(const [calc,spec] of Object.entries(CH_CALCS)){
+  for(const pr of spec.presets||[]){
+   for(const l of ['uk','en'])assert.ok(catalogs[l][pr.label],l+' '+pr.label);
+   assert.doesNotMatch(enTr.t(pr.label),/[а-яіїєґ]{3,}/i,pr.label);
+   const raw={...defaults,...Object.fromEntries(Object.entries(pr.values).map(([k,v])=>[k,String(v)]))};
+   const values=calcPanelValues(CH_PANEL,calc,raw);
+   assert.equal(calcPanelCheck(CH_PANEL,calc,values),null,calc+' '+pr.label);
+   assert.ok(spec.run(values,(k,p)=>enTr.t(k,p)).rows.length>3,calc+' '+pr.label);
+  }
+ }
 });
