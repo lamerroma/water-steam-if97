@@ -1,17 +1,17 @@
-// Browser check of the reference cards (steam generator, condenser, boiling in a channel):
+// Browser check of the reference cards (heat exchangers, boiling in a channel, nuclear safety and water chemistry):
 // symbols before and numbers after the calculation, local units, limits, language,
 // keyboard jump, dark theme and mobile layout. The parts run at the same time.
 const playwright=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright'),name=process.env.BROWSER_NAME||'chromium',assert=require('node:assert/strict');
 const {openTool}=require('./browser-tools.cjs'),url=process.env.CALCULATOR_URL||'http://localhost:8080/',shots=process.env.CALC_CARD_EVIDENCE;
-const CARDS=[['power-plant','pp','steam-generator'],['power-plant','pp','condenser'],['channel','ch','boiling']],RAW=/\b(?:card|pp|ch|ux)\.[a-z][\w.-]*/i;
-const text=(p,id)=>p.$eval(`#${id}-card`,e=>e.textContent.replace(/\s+/g,' ')),maths=(p,id)=>p.locator(`#${id}-card .calc-card-steps math`).count();
+const CARDS=[['power-plant','pp','steam-generator'],['power-plant','pp','condenser'],['channel','ch','boiling'],...['decay-heat','pressurizer','water-chemistry','xenon','natural-circ','containment','hydroaccum','samarium'].map(c=>['power-plant','pp',c])],RAW=/\b(?:card|pp|ch|ux)\.[a-z][\w.-]*/i;
+const text=(p,id)=>p.$eval(`#${id}-card`,e=>e.textContent.replace(/\s+/g,' ')),maths=(p,id)=>p.locator(`#${id}-card .calc-card-steps math`).count(),steps=(p,id)=>p.locator(`#${id}-card .calc-card-steps li`).count();
 const openAll=(p,id)=>p.$$eval(`#${id}-card details`,d=>d.forEach(x=>x.open=true));
 async function everyCard(p,language){
  if(language==='en')await p.selectOption('#language-select','en');
  for(const [action,id,calc] of CARDS){
   await openTool(p,action);await p.selectOption(`#${id}-calc`,calc);assert.equal(await p.locator(`#${id}-card`).isVisible(),true,calc);assert.equal(await p.locator(`#${id}-formula`).isHidden(),true);
-  const before=await maths(p,id);assert.ok(before>=6);assert.equal(await p.locator(`#${id}-card .calc-card-badge`).count(),0);
-  await p.click(`#${id}-calculate`);assert.equal(await maths(p,id),2*before,calc);
+  const before=await maths(p,id);assert.ok(before>=6);assert.equal(before,await steps(p,id),calc);assert.equal(await p.locator(`#${id}-card .calc-card-badge`).count(),0);
+  await p.click(`#${id}-calculate`);const shown=await steps(p,id);assert.ok(shown>=6&&shown<=before,calc);assert.equal(await maths(p,id),2*shown,calc);
   // Formulas must be drawn as mathematics, not as a line of plain text.
   const box=await p.$eval(`#${id}-card mfrac`,e=>{const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());return {above:a.bottom<=b.top+3,w:a.width};});assert.ok(box.above&&box.w>0,calc);
   await openAll(p,id);const t=await text(p,id);assert.doesNotMatch(t,RAW,calc);assert.doesNotMatch(t,/NaN|undefined/);if(language==='en')assert.equal(t.match(/.{0,30}[а-яіїєґ].{0,20}/i)?.[0],undefined,calc);
@@ -36,6 +36,13 @@ const parts={
  async limits(p){
   await openTool(p,'channel');await p.selectOption('#ch-calc','boiling');await p.click('#ch-calculate');assert.match(await p.locator('#ch-card .calc-card-badge').textContent(),/3/);
   await p.fill('#ch-x','0');await p.click('#ch-calculate');const t=await text(p,'ch');assert.doesNotMatch(t,/NaN/);assert.equal(await maths(p,'ch'),8);
+ },
+ // The steps follow the chosen mode: spray for an insurge, heaters for an outsurge.
+ async modes(p){
+  await openTool(p,'power-plant');await p.selectOption('#pp-calc','pressurizer');await p.click('#pp-presets button:nth-of-type(1)');assert.match(await text(p,'pp'),/Потрібна маса впорскування/);assert.doesNotMatch(await text(p,'pp'),/Потрібна теплота нагрівачів/);
+  await p.click('#pp-presets button:nth-of-type(2)');assert.doesNotMatch(await text(p,'pp'),/Потрібна маса впорскування/);assert.match(await text(p,'pp'),/Потрібна теплота нагрівачів/);
+  await p.selectOption('#pp-calc','water-chemistry');await p.click('#pp-presets button:nth-of-type(4)');assert.match(await text(p,'pp'),/моляльність літію/);assert.doesNotMatch(await text(p,'pp'),/моляльність калію/);assert.match(await p.locator('#pp-card .calc-card-badge').textContent(),/1/);
+  await p.selectOption('#pp-calc','xenon');await p.click('#pp-presets button:nth-of-type(2)');assert.match(await text(p,'pp'),/Після зниження потужності/);assert.doesNotMatch(await text(p,'pp'),/Після зупинки: йод/);
  },
  async mobile(p){
   await p.setViewportSize({width:390,height:844});await p.evaluate(()=>document.body.classList.add('dark'));

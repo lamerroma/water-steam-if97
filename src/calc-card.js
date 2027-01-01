@@ -10,9 +10,12 @@
 //  steps:     [{title, sym, expr, also?:[unit, factor], when?(values)}]
 //  compare:   {title, rows:[{sym|label, now?(values), ref, unit}], note?, ref is a number or [min,max]}
 //  limits:    [{title, rows:[{sym, min?, max?, unit?, scale?}], note?}]
-const CALC_CARD_FUNCTIONS={exp:Math.exp,ln:Math.log,arctg:Math.atan};
+// Functions ln, lg, exp, arctg and the constant pi are built in; card functions take one or two arguments.
+const CALC_CARD_FUNCTIONS={exp:Math.exp,ln:Math.log,lg:Math.log10,arctg:Math.atan};
+export const CARD_K=273.15;
+export const cardSym=(m,label,unit)=>({m:Array.isArray(m)?m:[m],label,unit:unit||''});
 export function calcCardParse(text){
- const tokens=text.match(/\d+(?:\.\d+)?|[A-Za-z]\w*|[-+*/^()]/g)||[];let i=0;
+ const tokens=text.match(/\d+(?:\.\d+)?|[A-Za-z]\w*|[-+*/^(),]/g)||[];let i=0;
  if(tokens.join('')!==text.replace(/\s/g,''))throw Error('Invalid card expression: '+text);
  const take=t=>{if(tokens[i]!==t)throw Error('Expected '+t+' in '+text);i++;};
  const primary=()=>{
@@ -21,7 +24,8 @@ export function calcCardParse(text){
   if(t==='-')return {type:'neg',a:power()};
   if(/^\d/.test(t))return {type:'num',text:t};
   if(!/^[A-Za-z]/.test(t||''))throw Error('Invalid card expression: '+text);
-  if(tokens[i]==='('){i++;const a=sum();take(')');return {type:'call',name:t,a};}
+  if(tokens[i]==='('){i++;const a=sum(),n={type:'call',name:t,a};if(tokens[i]===','){i++;n.b=sum();}take(')');return n;}
+  if(t==='pi')return {type:'pi'};
   return {type:'sym',name:t};
  };
  const power=()=>{const a=primary();if(tokens[i]!=='^')return a;i++;return {type:'pow',a,b:power()};};
@@ -32,10 +36,10 @@ export function calcCardParse(text){
 export function calcCardEvaluate(node,values,functions={}){
  const ev=n=>calcCardEvaluate(n,values,functions);
  switch(node.type){
-  case 'num':return Number(node.text);
+  case 'num':return Number(node.text);case 'pi':return Math.PI;
   case 'sym':if(!(node.name in values))throw Error('Unknown card symbol: '+node.name);return values[node.name];
   case 'neg':return -ev(node.a);
-  case 'call':{const f=CALC_CARD_FUNCTIONS[node.name]||functions[node.name]?.run;if(!f)throw Error('Unknown card function: '+node.name);return f(ev(node.a));}
+  case 'call':{const f=CALC_CARD_FUNCTIONS[node.name]||functions[node.name]?.run;if(!f)throw Error('Unknown card function: '+node.name);return node.b?f(ev(node.a),ev(node.b)):f(ev(node.a));}
   case 'pow':return ev(node.a)**ev(node.b);
   case '+':return ev(node.a)+ev(node.b);case '-':return ev(node.a)-ev(node.b);
   case '*':return ev(node.a)*ev(node.b);case '/':return ev(node.a)/ev(node.b);
@@ -53,15 +57,16 @@ export function calcCardNumber(v,locale='uk-UA'){
  const p=calcCardParts(v,locale,4);if(!p)return '—';
  return p.mantissa+(p.power==null?'':'·10'+[...String(p.power)].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[c]||'⁻').join(''));
 }
-function calcCardNumberML(v,locale){
+// A negative operand needs parentheses, a negative result does not.
+function calcCardNumberML(v,locale,result=false){
  const p=calcCardParts(v,locale);if(!p)return '<mtext>—</mtext>';
  const number=p.power==null?`<mn>${calcCardEscape(p.mantissa)}</mn>`:`<mrow><mn>${calcCardEscape(p.mantissa)}</mn><mo>·</mo><msup><mn>10</mn><mn>${String(p.power).replace('-','−')}</mn></msup></mrow>`;
- return v<0?`<mrow><mo>(</mo>${number}<mo>)</mo></mrow>`:number;
+ return v<0&&!result?`<mrow><mo>(</mo>${number}<mo>)</mo></mrow>`:number;
 }
 export function calcCardSymbol(m,translate){
  const [base,...subs]=m,letter=c=>`<mi${/[Δδ]/.test(c)?' mathvariant="normal"':''}>${calcCardEscape(c)}</mi>`;
- // Re and Pr are names; kF and Δt are separate letters; a prime is a superscript.
- const letters=/^[A-Z][a-z]$/.test(base)?[base]:[...base.replace('′','')],plain=letters.length>1?`<mrow>${letters.map(letter).join('')}</mrow>`:letter(letters[0]),b=base.includes('′')?`<msup>${plain}<mo>′</mo></msup>`:plain;
+ // Re, pH and lg Q are names; kF and Δt are separate letters; a prime is a superscript.
+ const prime=base.match(/[′″]/)?.[0],letters=/^(?:[A-Z][a-z]|Δ?p[HK]|lg Q)$/.test(base)?[base]:[...base.replace(/[′″]/,'')],plain=letters.length>1?`<mrow>${letters.map(letter).join('')}</mrow>`:letter(letters[0]),b=prime?`<msup>${plain}<mo>${prime}</mo></msup>`:plain;
  if(!subs.length)return b;
  return `<msub>${b}<mtext>${calcCardEscape(subs.map(s=>s[0]==='@'?translate('card.i.'+s.slice(1)):s).join(','))}</mtext></msub>`;
 }
@@ -73,9 +78,10 @@ export function calcCardMath(node,card,{translate,locale='uk-UA',values=null}){
  const draw=(n,inline=false)=>{
   switch(n.type){
    case 'num':return `<mn>${new Intl.NumberFormat(locale,{maximumFractionDigits:8,useGrouping:n.text.length>4&&!n.text.includes('.')}).format(Number(n.text))}</mn>`;
+   case 'pi':return '<mi>π</mi>';
    case 'sym':return values?calcCardNumberML(values[n.name],locale):calcCardSymbol(card.symbols[n.name].m,translate);
    case 'neg':return `<mrow><mo>−</mo>${isSum(n.a)?paren(draw(n.a,inline)):draw(n.a,inline)}</mrow>`;
-   case 'call':return n.name==='exp'?`<msup><mi>e</mi><mrow>${draw(n.a,true)}</mrow></msup>`:`<mrow>${CALC_CARD_FUNCTIONS[n.name]?`<mi>${n.name}</mi>`:calcCardSymbol(card.functions[n.name].m,translate)}${paren(draw(n.a,true))}</mrow>`;
+   case 'call':return n.name==='exp'?`<msup><mi>e</mi><mrow>${draw(n.a,true)}</mrow></msup>`:`<mrow>${CALC_CARD_FUNCTIONS[n.name]?`<mi>${n.name}</mi>`:calcCardSymbol(card.functions[n.name].m,translate)}${paren(draw(n.a,true)+(n.b?'<mo>;</mo>'+draw(n.b,true):''))}</mrow>`;
    case 'pow':return `<msup>${(n.a.type==='sym'||n.a.type==='num')&&!scientific(n.a)?`<mrow>${draw(n.a,inline)}</mrow>`:paren(draw(n.a,inline))}<mrow>${draw(n.b,true)}</mrow></msup>`;
    case '/':if(inline)return `<mrow>${isSum(n.a)?paren(draw(n.a,true)):draw(n.a,true)}<mo>/</mo>${isSum(n.b)||n.b.type==='*'||n.b.type==='/'||scientific(n.b)?paren(draw(n.b,true)):draw(n.b,true)}</mrow>`;
     return `<mfrac><mrow>${draw(n.a)}</mrow><mrow>${draw(n.b)}</mrow></mfrac>`;
@@ -97,8 +103,8 @@ export function calcCardHTML(card,{translate,unitText=u=>u,locale='uk-UA',values
  const section=(id,title,body,badge='')=>`<details class="calc-card-section" data-card-section="${id}"${open.has(id)?' open':''}><summary>${title}${badge}</summary>${body}</details>`;
  const formula=s=>{
   const node=calcCardParse(s.expr),v=values?.[s.sym],u=card.symbols[s.sym].unit,gap='<mspace width="0.3em"></mspace>';
-  const also=s.also&&Number.isFinite(v)?`<mo>=</mo>${calcCardNumberML(v*s.also[1],locale)}${gap}<mtext>${unit(s.also[0])}</mtext>`:'';
-  return `<li><p>${label(s.title)}</p><div class="calc-card-math">${math(`${sym(s.sym)}<mo>=</mo>${calcCardMath(node,card,{translate,locale})}`,true)}${values?math(`${sym(s.sym)}<mo>=</mo>${calcCardMath(node,card,{translate,locale,values})}<mo>=</mo>${calcCardNumberML(v,locale)}${u?`${gap}<mtext>${unit(u)}</mtext>`:''}${also}`,true):''}</div></li>`;
+  const also=s.also&&Number.isFinite(v)?`<mo>=</mo>${calcCardNumberML(v*s.also[1],locale,true)}${gap}<mtext>${unit(s.also[0])}</mtext>`:'';
+  return `<li><p>${label(s.title)}</p><div class="calc-card-math">${math(`${sym(s.sym)}<mo>=</mo>${calcCardMath(node,card,{translate,locale})}`,true)}${values?math(`${sym(s.sym)}<mo>=</mo>${calcCardMath(node,card,{translate,locale,values})}<mo>=</mo>${calcCardNumberML(v,locale,true)}${u?`${gap}<mtext>${unit(u)}</mtext>`:''}${also}`,true):''}</div></li>`;
  };
  const table=(heads,rows)=>`<div class="ui-table-scroll calc-card-table" tabindex="0" aria-label="${label('ux.tableScroll')}"><table data-canonical-units><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
  const range=(min,max)=>min==null?'≤ '+num(max):max==null?'≥ '+num(min):num(min)+'…'+num(max);

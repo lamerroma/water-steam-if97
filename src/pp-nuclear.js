@@ -16,19 +16,19 @@ export const PPN_PZR_MODES=['volume','temp'];
 export const PPN_CHEM_MODES=['vver','pwr'];
 
 const PPN_LN2=Math.LN2;
-const PPN_LU=PPN_LN2/(23.45*60);
-const PPN_LNP=PPN_LN2/(2.3565*86400);
+export const PPN_LU=PPN_LN2/(23.45*60);
+export const PPN_LNP=PPN_LN2/(2.3565*86400);
 const PPN_M_H3BO3=61.833;
 const PPN_M_B=10.811;
 const PPN_M_K=39.0983;
 const PPN_M_LI=6.941;
 
+// Coefficients [a, b] of the infinite-irradiation curve a·t^(−b) for the time t (s).
+export function ppnAns51Coef(t){return t<=10?[.0603,.0639]:t<=150?[.0766,.181]:t<=4e6?[.130,.283]:[.266,.335];}
 function ppnAns51Inf(t){
  if(t<=0)return 0;
- if(t<=10)return .0603*Math.pow(t,-.0639);
- if(t<=150)return .0766*Math.pow(t,-.181);
- if(t<=4e6)return .130*Math.pow(t,-.283);
- return .266*Math.pow(t,-.335);
+ const [a,b]=ppnAns51Coef(t);
+ return a*Math.pow(t,-b);
 }
 
 // Decay heat fraction P(t)/P0 after shutdown time t (s) and operating time T0 (s).
@@ -48,7 +48,7 @@ export function ppnDecayFraction(model,t,T0,{safetyFactor=1,R=.7}={}){
  return {total:fp+u239+np239,fp,act:u239+np239,u239,np239};
 }
 
-function ppnIntegrateEnergy(model,P0,T0,opts,tStart,tEnd){
+export function ppnIntegrateEnergy(model,P0,T0,opts,tStart,tEnd){
  if(!(tEnd>tStart))return 0;
  const segments=16,nSub=4;
  const aLog=Math.log(Math.max(tStart,1e-3)),bLog=Math.log(tEnd);
@@ -191,7 +191,7 @@ function ppnSolvePhAt(p,T,cB,cAlk){
   if(Math.abs(nextI-I)<1e-12){I=nextI;break;}
   I=nextI;
  }
- return {T,p,rho:st.rho,pKw,pHn:.5*pKw,eps,pH,dpH:pH-.5*pKw,pKaB:pKw-logQ11,gamma1,I,mH,mOH,mBorate,chargeBalance:mH+cAlk-mOH-mBorate,borateShare:cB>0?mBorate/cB:0};
+ return {T,p,rho:st.rho,adh:ADH,logQ11,pKw,pHn:.5*pKw,eps,pH,dpH:pH-.5*pKw,pKaB:pKw-logQ11,gamma1,I,mH,mOH,mBorate,chargeBalance:mH+cAlk-mOH-mBorate,borateShare:cB>0?mBorate/cB:0};
 }
 
 // High-temperature primary coolant pH_T for VVER (H3BO3 + KOH) or PWR (B + LiOH).
