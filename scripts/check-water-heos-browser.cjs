@@ -28,7 +28,9 @@ const {openTool}=require('./browser-tools.cjs');
   assert.equal(result.module,'water-heos');assert.equal(result.reply.model,'HEOS::Water');
   const displayed=await page.locator('#heos-result tbody tr').evaluateAll(rows=>rows.map(row=>({key:row.dataset.quantity,value:row.children[1].textContent,unit:row.children[2].textContent})));
   assert.equal(displayed.length,Object.keys(result.reply.quantities).filter(key=>!key.startsWith('alternatives.')).length);
-  for(const row of displayed){const q=result.reply.quantities[row.key];assert.ok(q,row.key);assert.equal(row.unit,q.unit,row.key);
+  // The Ukrainian page shows Ukrainian units; the exported file keeps the international ones.
+  const shownUnit=await page.evaluate(()=>document.documentElement.lang)==='uk'?(await import('../src/unit-text.js')).ukrainianUnitCell:u=>u;
+  for(const row of displayed){const q=result.reply.quantities[row.key];assert.ok(q,row.key);assert.equal(row.unit,shownUnit(q.unit),row.key);
    if(q.value===null)assert.equal(row.value,'—',row.key);else assert.ok(Math.abs(Number(row.value)-q.value)<=1e-11*Math.max(1,Math.abs(q.value)),row.key+': displayed '+row.value+' versus '+q.value);
   }
   report.displayedQuantities=(report.displayedQuantities||0)+displayed.length;
