@@ -1,4 +1,6 @@
 import {calcPanelValues,calcPanelVisible,calcPanelCheck,calcPanelLineChart,calcPanelDiffRows} from './calc-panel-core.js';
+import {calcCardHTML} from './calc-card.js';
+import {calcCardFor,calcCardValues} from './calc-card-data.js';
 export {calcPanelValues,calcPanelVisible,calcPanelCheck,calcPanelLineChart,calcPanelDiffRows};
 // Generic calculator panel: one selector of related calculations, each with its
 // visible inputs, formula, result rows, optional node table and inline SVG chart.
@@ -88,13 +90,22 @@ function calcPanelShow(cfg){
  const p=cfg.prefix,t=k=>escapeHTML(calcPanelText(cfg,k));calcPanelStyle();
  selectView('panel');activeSection=cfg.action;calcPanelResults.delete(cfg.action);$('calculator-view').hidden=true;$('process-view').hidden=false;document.querySelector(`[role=tab][data-action=${cfg.action}]`)?.setAttribute('aria-selected','true');
  const calcOptions=cfg.groups.map(g=>`<optgroup label="${t(cfg.i18n+'.group.'+g)}">${Object.entries(cfg.calcs).filter(([,c])=>c.group===g).map(([id])=>`<option value="${id}">${t(cfg.i18n+'.calc.'+id)}</option>`).join('')}</optgroup>`).join('');
- $('process-view').innerHTML=`<section class="method"><h2>${t(cfg.i18n+'.title')}</h2><p>${t(cfg.i18n+'.intro')}</p><div id="${p}-presets" class="calc-panel-presets" hidden></div><form id="${p}-form" novalidate><div class="process-grid"><label>${t(cfg.i18n+'.f.calc')}<select id="${p}-calc">${calcOptions}</select></label>${Object.keys(cfg.fields).map(k=>calcPanelFieldHTML(cfg,k)).join('')}</div><details class="steam-formula" open><summary>${t(cfg.i18n+'.formula')}</summary><p id="${p}-formula-text"></p></details><div class="calc-panel-actions"><button type="submit" id="${p}-calculate">${t(cfg.i18n+'.calculate')}</button> <button type="button" id="${p}-pin-base" disabled>${escapeHTML(uiTranslator.t('calcPanel.pinBase'))}</button> <button type="button" id="${p}-clear-base" hidden>${escapeHTML(uiTranslator.t('calcPanel.clearBase'))}</button> <button type="button" id="${p}-copy" disabled>${t(cfg.i18n+'.copy')}</button> <button type="button" id="${p}-svg" disabled>${escapeHTML(uiTranslator.t('report.downloadSvg'))}</button> <button type="button" id="${p}-report" disabled>${escapeHTML(uiTranslator.t('workflow.toReport'))}</button> <button type="button" id="${p}-open-report">${escapeHTML(uiTranslator.t('calculator.openReport'))}</button> <span id="${p}-status" role="status"></span></div><p id="${p}-error" role="alert" hidden></p>${calcPanelSweepHTML(cfg)}</form><div id="${p}-results" aria-live="polite"></div></section>`;
+ $('process-view').innerHTML=`<section class="method"><h2>${t(cfg.i18n+'.title')}</h2><p>${t(cfg.i18n+'.intro')}</p><div id="${p}-presets" class="calc-panel-presets" hidden></div><form id="${p}-form" novalidate><div class="process-grid"><label>${t(cfg.i18n+'.f.calc')}<select id="${p}-calc">${calcOptions}</select></label>${Object.keys(cfg.fields).map(k=>calcPanelFieldHTML(cfg,k)).join('')}</div><details class="steam-formula" id="${p}-formula" open><summary>${t(cfg.i18n+'.formula')}</summary><p id="${p}-formula-text"></p></details><div class="calc-panel-actions"><button type="submit" id="${p}-calculate">${t(cfg.i18n+'.calculate')}</button> <button type="button" id="${p}-pin-base" disabled>${escapeHTML(uiTranslator.t('calcPanel.pinBase'))}</button> <button type="button" id="${p}-clear-base" hidden>${escapeHTML(uiTranslator.t('calcPanel.clearBase'))}</button> <button type="button" id="${p}-copy" disabled>${t(cfg.i18n+'.copy')}</button> <button type="button" id="${p}-svg" disabled>${escapeHTML(uiTranslator.t('report.downloadSvg'))}</button> <button type="button" id="${p}-report" disabled>${escapeHTML(uiTranslator.t('workflow.toReport'))}</button> <button type="button" id="${p}-open-report">${escapeHTML(uiTranslator.t('calculator.openReport'))}</button> <button type="button" id="${p}-to-card" hidden>${escapeHTML(uiTranslator.t('card.open'))}</button> <span id="${p}-status" role="status"></span></div><p id="${p}-error" role="alert" hidden></p>${calcPanelSweepHTML(cfg)}</form><div id="${p}-results" aria-live="polite"></div><section id="${p}-card" class="calc-card" data-i18n-ignore tabindex="-1" hidden></section></section>`;
  const form=$(p+'-form');
  const raw=()=>Object.fromEntries(Object.entries(cfg.fields).map(([k,[id]])=>[k,uiStoredValue($(p+'-'+id))]));
  const sweep=calcPanelMountSweep(cfg,{form,raw,calcId:()=>$(p+'-calc').value});
  const baseKey=()=>`${cfg.action}:${$(p+'-calc').value}`;
  const syncBaseButtons=()=>{$(p+'-pin-base').disabled=!calcPanelResults.has(cfg.action);$(p+'-clear-base').hidden=!calcPanelBaselines.has(baseKey());};
  const renderResult=r=>{$(p+'-results').innerHTML=calcPanelResultHTML(cfg,r,calcPanelBaselines.get(baseKey())||null);syncBaseButtons();};
+ // The reference card replaces the plain formula paragraph where a card exists.
+ let cardCalc=null;
+ function renderCard(values=null){
+  const calc=$(p+'-calc').value,card=calcCardFor(cfg.action,calc),host=$(p+'-card');
+  host.hidden=!card;$(p+'-formula').hidden=!!card;$(p+'-to-card').hidden=!card;if(!card){cardCalc=null;host.replaceChildren();return;}
+  const kept=cardCalc===calc?new Map([...host.querySelectorAll('[data-card-section]')].map(d=>[d.dataset.cardSection,d.open])):new Map();cardCalc=calc;
+  host.innerHTML=`<h3>${escapeHTML(uiTranslator.t('card.title'))}</h3>`+calcCardHTML(card,{translate:uiTranslator.t.bind(uiTranslator),unitText:u=>calcPanelText(cfg,u),locale:uiTranslator.numberLocale,values:values&&calcCardValues(card,values)});
+  for(const d of host.querySelectorAll('[data-card-section]'))if(kept.has(d.dataset.cardSection))d.open=kept.get(d.dataset.cardSection);
+ }
  function layout(){
   const calc=$(p+'-calc').value,visible=calcPanelVisible(cfg,calc,raw());
   for(const label of form.querySelectorAll('[data-calc-field]')){const show=visible.includes(label.dataset.calcField);label.hidden=!show;label.querySelector('input,select').disabled=!show;}
@@ -102,6 +113,7 @@ function calcPanelShow(cfg){
   const presetBox=$(p+'-presets'),presets=cfg.calcs[calc]?.presets||[];
   if(presets.length){presetBox.hidden=false;presetBox.innerHTML=`<span class="calc-presets-label">${t(cfg.i18n+'.presets')}:</span>`+presets.map((pr,i)=>`<button type="button" data-preset="${i}">${t(pr.label)}</button>`).join('');}
   else{presetBox.hidden=true;presetBox.replaceChildren();}
+  if(cardCalc!==calc||!calcCardFor(cfg.action,calc))renderCard();
   syncBaseButtons();sweep.sync();
  }
  $(p+'-presets').onclick=e=>{
@@ -115,7 +127,7 @@ function calcPanelShow(cfg){
   }
   layout();edited();$(p+'-calculate').click();
  };
- function clear(){sweep.clear();calcPanelResults.delete(cfg.action);$(p+'-results').replaceChildren();$(p+'-copy').disabled=true;$(p+'-svg').disabled=true;$(p+'-report').disabled=true;$(p+'-status').textContent='';$(p+'-error').hidden=true;syncBaseButtons();}
+ function clear(){sweep.clear();if(calcPanelResults.delete(cfg.action))renderCard();$(p+'-results').replaceChildren();$(p+'-copy').disabled=true;$(p+'-svg').disabled=true;$(p+'-report').disabled=true;$(p+'-status').textContent='';$(p+'-error').hidden=true;syncBaseButtons();}
  function edited(){clear();if(!restoringWorkspace){panelEdited(form);capturePanel();saveProject();}}
  form.addEventListener('change',e=>{if(sweep.owns(e.target)){sweep.changed(e.target);return;}layout();if(e.target.id.startsWith('ui-unit-')){if(!restoringWorkspace){capturePanel();saveProject();}}else edited();});
  form.addEventListener('input',e=>{if(e.target.tagName==='SELECT'||!e.isTrusted)return;if(sweep.owns(e.target))sweep.changed(e.target);else edited();});
@@ -123,7 +135,7 @@ function calcPanelShow(cfg){
   try{const values=calcPanelValues(cfg,calc,raw()),bad=calcPanelCheck(cfg,calc,values);
    if(bad)throw Error(uiTranslator.t(cfg.i18n+'.error.number',{field:calcPanelText(cfg,cfg.i18n+'.f.'+bad.field)}));
    const r=cfg.calcs[calc].run(values,uiTranslator.t.bind(uiTranslator));calcPanelResults.set(cfg.action,r);
-   renderResult(r);$(p+'-copy').disabled=false;$(p+'-svg').disabled=!r.svg;$(p+'-report').disabled=false;panelCalculated(form);sweep.afterBase();
+   renderResult(r);renderCard(values);$(p+'-copy').disabled=false;$(p+'-svg').disabled=!r.svg;$(p+'-report').disabled=false;panelCalculated(form);sweep.afterBase();
   }catch(err){$(p+'-error').textContent=calcPanelText(cfg,err.message);$(p+'-error').hidden=false;}
  };
  $(p+'-pin-base').onclick=()=>{const r=calcPanelResults.get(cfg.action);if(!r)return;calcPanelBaselines.set(baseKey(),r.rows.map(row=>row.slice()));renderResult(r);$(p+'-status').textContent=uiTranslator.t('calcPanel.basePinned');};
@@ -132,6 +144,7 @@ function calcPanelShow(cfg){
  $(p+'-copy').onclick=()=>{const r=calcPanelResults.get(cfg.action);if(!r)return;const base=calcPanelBaselines.get(baseKey())||null;copyTableRich(calcPanelCopyText(cfg,r,base),calcPanelCopyHTML(cfg,r,base),$(p+'-status'));};
  $(p+'-svg').onclick=()=>{const r=calcPanelResults.get(cfg.action);if(r?.svg)downloadFile(r.svg,`${cfg.action}-${$(p+'-calc').value}.svg`,'image/svg+xml;charset=utf-8',{model:'IF97'});};
  $(p+'-report').onclick=()=>{captureStudyCalculation();$(p+'-status').textContent=$('ui-report-status')?.textContent||uiTranslator.t('report.added');};
+ $(p+'-to-card').onclick=()=>{const card=$(p+'-card');card.scrollIntoView({block:'start'});card.focus({preventScroll:true});};
  $(p+'-open-report').onclick=()=>showStudyReport();
  restorePanelInputs(cfg.action,form);layout();restorePanelResult(cfg.action,form);
 }

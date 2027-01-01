@@ -70,7 +70,7 @@ export function ppcSteamGenerator({p1=15.7,T1in=593.15,T1out=563.15,primaryFlow=
  const dHot=T1in-Ts,dPinch=Tp-Ts,dCold=T1out-Tfw;if(!(dPinch>0))throw Error('pp.error.pinchNegative');
  const lmEco=ppcLmtd(dPinch,dCold),lmEv=ppcLmtd(dHot,dPinch),UA=Qeco/lmEco+Qev/lmEv;
  const primary=[[0,T1out],[Qeco,Tp],[Q,T1in]],secondary=[[0,Tfw],[Qeco,Ts],[Q,Ts]];
- return {Q,D,Gfw,Ts,Tp,dHot,dPinch,dCold,Qeco,Qev,lmEco,lmEv,UA,area:U>0?UA/U:null,lmtd:Q/UA,primary,secondary,notes:[]};
+ return {Q,D,Gfw,Ts,Tp,dHot,dPinch,dCold,Qeco,Qev,lmEco,lmEv,UA,area:U>0?UA/U:null,lmtd:Q/UA,h1in:a.h,h1out:b.h,hPinch,hSteam:st.h,hSat:sat.h,hFw:fw.h,primary,secondary,notes:[]};
 }
 
 export const PPC_HPH_MODES=['superheated','wet'];

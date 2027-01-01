@@ -131,14 +131,15 @@ export function chChen({G,x,D,sat,Te,q}){
  const Rel=G*(1-x)*D/mul,hl=.023*Rel**.8*sat.Prl**.4*kl/D;
  const Xtt=((1-x)/x)**.9*(rhog/rhol)**.5*(mul/mug)**.1,F=(1+Xtt**-.5)**1.78,S=.9622-.5822*Math.atan(Rel*F**1.25/61800);
  const group=.00122*kl**.79*cpl**.45*rhol**.49/sigma**.5/mul**.29/hfg**.24/rhog**.24;
- const hAt=t=>{const dP=(t>0?(calculate('tx',Math.min(Tsat+t,647.095),0).state.p-p)*1e6:0);return group*t**.24*Math.max(dP,0)**.75*S+hl*F;};
+ const dPAt=t=>Math.max(t>0?(calculate('tx',Math.min(Tsat+t,647.095),0).state.p-p)*1e6:0,0),hFZAt=t=>group*t**.24*dPAt(t)**.75;
+ const hAt=t=>hFZAt(t)*S+hl*F;
  if(Te==null){
   chFinite('heatFlux',q);let lo=1e-6,hi=1;while(hAt(hi)*hi<q&&hi<200)hi*=2;
   if(hAt(hi)*hi<q)throw Error('ch.error.chen');
   for(let i=0;i<80;i++){const mid=(lo+hi)/2;if(hAt(mid)*mid<q)lo=mid;else hi=mid;}
   Te=(lo+hi)/2;
  }
- return {h:hAt(Te),Te,F,S,Xtt,hl};
+ return {h:hAt(Te),Te,F,S,Xtt,hl,Rel,hFZ:hFZAt(Te),dPsat:dPAt(Te)};
 }
 
 // Biasi CHF, W/m². Original units: D cm, G g/(cm²·s), p bar, q W/cm².

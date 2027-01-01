@@ -1,6 +1,6 @@
 {
   "name": "water-steam-if97-uk",
-  "version": "1.43.0",
+  "version": "1.44.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -89,7 +89,8 @@
     "test:share-link": "node scripts/check-share-link-browser.cjs",
     "test:channel": "node scripts/check-channel-browser.cjs",
     "test:power-plant": "node scripts/check-power-plant-browser.cjs",
-    "test:panel-sweep": "node scripts/check-panel-sweep-browser.cjs"
+    "test:panel-sweep": "node scripts/check-panel-sweep-browser.cjs",
+    "test:calc-card": "node scripts/check-calc-card-browser.cjs"
   },
   "engines": {
     "node": ">=20"

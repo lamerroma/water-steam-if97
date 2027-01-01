@@ -2,6 +2,7 @@ import {pptNozzle,pptStage,pptStageSweep,pptBaumann} from './pp-turbine.js';
 import {PPC_HPH_MODES,ppcHrsg,ppcCombined,ppcSteamGenerator,ppcHphDesign} from './pp-ccgt.js';
 import {ppdHeatingGraph,ppdChpTurbine} from './pp-chp.js';
 import {ppkCondenser,ppkCoolingTower} from './pp-condenser.js';
+import {CARD_PGV1000M,CARD_K33160} from './calc-card-data.js';
 import {ppsScheme} from './pp-scheme.js';
 import {ppSchemeDiagramSVG,ppExergyChartSVG} from './pp-scheme-svg.js';
 import {PPN_DECAY_MODELS,PPN_PZR_MODES,PPN_CHEM_MODES,ppnDecayHeat,ppnPressurizer,ppnWaterChemistry,ppnXenon,ppnNaturalCirc,ppnContainment,ppnHydroAccum,ppnSamarium} from './pp-nuclear.js';
@@ -97,7 +98,7 @@ export const PP_CALCS={
   const t=ppSpecTr(translate),r=ppcCombined({ambientT:v.tamb+PP_SPEC_K,ratio:v.ratio,etaC:v.etaC,etaT:v.etaT,tit:v.tit+PP_SPEC_K,airFlow:v.airFlow,cpAir:v.cpAir,kAir:v.kAir,cpGas:v.cpGas,kGas:v.kGas,p:v.ps,steamT:v.ts+PP_SPEC_K,pinch:v.pinch,approach:v.approach,pk:v.pk,etaST:v.etaST,etaPump:v.etaPump});
   return {rows:[ppSpecRow('T2',r.T2-PP_SPEC_K,'°C'),ppSpecRow('T4',r.T4-PP_SPEC_K,'°C'),ppSpecRow('Q1',r.Q1/1e3,'МВт'),ppSpecRow('Ngt',r.Ngt/1e3,'МВт'),ppSpecRow('etaGT',r.etaGT),...ppSpecHrsgRows(r.hrsg),ppSpecRow('x2st',ppSpecQuality(r.x2)),ppSpecRow('Nst',r.Nst/1e3,'МВт'),ppSpecRow('etaSteam',r.etaSteam),ppSpecRow('condenserQ',r.condenser/1e3,'МВт'),ppSpecRow('Ncc',r.N/1e3,'МВт'),ppSpecRow('etaCC',r.eta)],
    svg:ppSpecTQ(r.hrsg.gas,r.hrsg.water,'pp.chart.gas','pp.chart.water',t),notes:[...r.notes,'pp.note.airStandard']};}},
- 'steam-generator':{group:'ccgt',fields:['p1sg','t1in','t1out','gprim','p2sg','tfwsg','x2','blowdown','U'],run:(v,translate)=>{
+ 'steam-generator':{group:'ccgt',fields:['p1sg','t1in','t1out','gprim','p2sg','tfwsg','x2','blowdown','U'],presets:[{label:'pp.preset.pgv1000m',values:CARD_PGV1000M}],run:(v,translate)=>{
   const t=ppSpecTr(translate),r=ppcSteamGenerator({p1:v.p1sg,T1in:v.t1in+PP_SPEC_K,T1out:v.t1out+PP_SPEC_K,primaryFlow:v.gprim,p2:v.p2sg,Tfw:v.tfwsg+PP_SPEC_K,x2:v.x2,blowdown:v.blowdown/100,U:v.U});
   return {rows:[ppSpecRow('Qsg',r.Q/1e3,'МВт'),ppSpecRow('D',r.D,'кг/с'),ppSpecRow('Dt',r.D*3.6,'т/год'),ppSpecRow('Gfw',r.Gfw,'кг/с'),ppSpecRow('Ts',r.Ts-PP_SPEC_K,'°C'),ppSpecRow('Tp',r.Tp-PP_SPEC_K,'°C'),ppSpecRow('dHot',r.dHot,'K'),ppSpecRow('dPinch',r.dPinch,'K'),ppSpecRow('dCold',r.dCold,'K'),ppSpecRow('Qeco',r.Qeco/1e3,'МВт'),ppSpecRow('Qev',r.Qev/1e3,'МВт'),ppSpecRow('lmtd',r.lmtd,'K'),ppSpecRow('UA',r.UA/1e3,'МВт/K'),ppSpecRow('area',r.area,'м²')],
    svg:ppSpecTQ(r.primary,r.secondary,'pp.chart.primary','pp.chart.secondary',t),notes:['pp.note.sgSections']};}},
@@ -110,7 +111,7 @@ export const PP_CALCS={
   const r=ppdChpTurbine({p0:v.p0,T0:v.t0+PP_SPEC_K,G0:v.m,pt:v.pt,Gt:v.gt,pk:v.pk,etaHP:v.etaHP,etaLP:v.etaLP,etaEM:v.etaEM,tSupply:v.tsup+PP_SPEC_K,tReturn:v.tret+PP_SPEC_K,pNet:v.pnet,etaBoiler:v.etaB});
   return {rows:[ppSpecRow('tt',r.Tt-PP_SPEC_K,'°C'),ppSpecRow('xt',ppSpecQuality(r.xt)),ppSpecRow('xk',ppSpecQuality(r.xk)),ppSpecRow('gk',r.Gk,'кг/с'),ppSpecRow('Nhp',r.Nhp/1e3,'МВт'),ppSpecRow('Nlp',r.Nlp/1e3,'МВт'),ppSpecRow('Ne',r.N/1e3,'МВт'),ppSpecRow('Qt',r.Qt/1e3,'МВт'),ppSpecRow('Qk',r.Qk/1e3,'МВт'),
    ppSpecRow('Nt',r.Nt/1e3,'МВт'),ppSpecRow('W',r.W),ppSpecRow('Gnet',r.Gnet,'кг/с'),ppSpecRow('Qfuel',r.Qfuel/1e3,'МВт'),ppSpecRow('etaE',r.etaE),ppSpecRow('etaEPhys',r.etaEPhysical),ppSpecRow('utilization',r.utilization)],notes:r.notes};}},
- condenser:{group:'cooling',fields:['cD','cx','cW','tw1','ck','cF'],run:v=>{
+ condenser:{group:'cooling',fields:['cD','cx','cW','tw1','ck','cF'],presets:[{label:'pp.preset.k33160',values:CARD_K33160}],run:v=>{
   const r=ppkCondenser({D:v.cD,x:v.cx,W:v.cW,tw1:v.tw1,k:v.ck,F:v.cF});
   return {rows:[ppSpecRow('pkCond',r.pk*1e3,'кПа'),ppSpecRow('tsCond',r.ts,'°C'),ppSpecRow('Qcond',r.Q/1e3,'МВт'),ppSpecRow('dtw',r.dtw,'K'),ppSpecRow('tw2',r.tw2,'°C'),ppSpecRow('dtTerminal',r.dt,'K'),ppSpecRow('lmtdCond',r.lmtd,'K'),ppSpecRow('multiplicity',r.m),ppSpecRow('ntu',r.NTU)],notes:['pp.note.condenser']};}},
  'cooling-tower':{group:'cooling',fields:['ctL','ct1','ct2','ctG','cta','cphi','cpa'],run:(v,translate)=>{
