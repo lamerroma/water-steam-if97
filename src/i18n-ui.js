@@ -4,6 +4,8 @@ import {createTranslator} from './i18n.js';
 let preferredLanguage='uk';
 try{preferredLanguage=localStorage.getItem('water-steam-language')||'uk';}catch{}
 const uiTranslator=createTranslator(LOCALIZATION_CATALOGS,preferredLanguage);
+globalThis.uiTranslator=uiTranslator;
+globalThis.LOCALIZATION_CATALOGS=LOCALIZATION_CATALOGS;
 const originalTexts=new WeakMap(),originalAttributes=new WeakMap();
 const localizedAttributes=['title','aria-label','placeholder','alt'];
 const ignoredSelector='script,style,textarea,[data-i18n-ignore]';

@@ -1,6 +1,15 @@
 # Журнал змін
 
-## 1.42.0 — кандидат
+## 1.42.1
+
+Виправлення якості, локалізації SVG, доступності та мобільної верстки за результатами комплексного аудиту **1.42.0** (плюс глибокий фізичний аудит `scripts/audit-nuclear-physics.mjs` і закриття прогалини в CI):
+
+- **Критичне виправлення i18n у панелях розрахунків**: `src/calc-panel-ui.js` тепер передає функцію перекладу `uiTranslator.t.bind(uiTranslator)` до `run()`, а `src/i18n-ui.js` явно експортує `globalThis.uiTranslator` і `globalThis.LOCALIZATION_CATALOGS` за межі IIFE-збірки. Усунуто 44+ витоки сирих ключів (`pp.sch.*`, `pp.exergy.*`, `pp.chart.*`, `ch.chart.*`) на теплових схемах, діаграмах Грассмана та графіках у `power-plant`, `channel` і `steam-system` (UK та EN).
+- **Темна тема (WCAG AA)**: виправлено мертві селектори `body.dark .ui-task-layout` → `body.dark.ui-task-layout` та додано правило для `.compact-constants summary` (`cr` з `1,84–2,13` піднято до `> 7:1`).
+- **Доступність (a11y) і мобільна верстка**: додано skip-посилання `.skip-link` → `#main-content`, прихований `<h1>`, `aria-label` для `<nav class="site-nav">` та прихованих `<input type="file">`, `aria-controls` на всіх 31 вкладках `[role="tab"]`, `@media(prefers-reduced-motion:reduce)`, `<link rel="icon">` (прибрано 404 `/favicon.ico`), розширено мобільні зони натискання (`44×44`) на всіх 31 розділах (включно з `.cc-editor-table td:last-child button` і кнопкою згортання історії) та додано `white-space: nowrap` для `.calc-panel-table td`.
+- **Аудити й тести**: додано глибокий фізичний аудит `scripts/audit-nuclear-physics.mjs` (**34/34 PASS**: баланси 1-го/2-го законів для 45 прогонів схем, RK4-звірка кінетики `¹³⁵Xe` та `¹⁴⁹Sm`, Сімпсон для БВ, сіткова збіжність 2D-твела й каналу, крос-модельна звірка IF97/IAPWS-95 та стрес-матриця), розширено `tests/quality-audit.test.mjs` на **усі** розрахунки 3 панелей і підключено `channel`, `power-plant`, `water-functions`, `share-link` до `scripts/verify-release.mjs`.
+
+## 1.42.0
 
 Зведений реліз **Етапів 1–6** для кафедри атомних електричних станцій (КАЕС, спеціальність 143 «Атомна енергетика», НУ «Одеська політехніка»). Локальні не-браузерні перевірки, детермінована збірка та перевірка цілісності офлайн-ZIP виконуються перед публікацією; повне приймання GitHub Actions CI (Node 22 + Playwright Chromium/Firefox) і GitHub Pages буде підтверджено після push.
 

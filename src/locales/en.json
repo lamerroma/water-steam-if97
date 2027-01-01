@@ -3363,5 +3363,8 @@
   "pp.preset.smVver440": "VVER-440: scram (0%)",
   "pp.preset.smHighFlux": "High flux 10¹⁴ (0%)",
   "pp.note.samarium": "Point one-group ²³⁵U thermal-fission model (γ_Pm = 0.01071, T₁/₂(Pm) = 53.08 h). Unlike ¹³⁵Xe, stable ¹⁴⁹Sm does not decay and is removed only by neutron capture.",
-  "pp.note.smShutdown": "After complete shutdown ¹⁴⁹Sm builds monotonically from ¹⁴⁹Pm decay toward the permanent plateau |ρ_∞| ≈ |ρ₀|·(1 + σ_Sm·φ₀/λ_Pm)."
+  "pp.note.smShutdown": "After complete shutdown ¹⁴⁹Sm builds monotonically from ¹⁴⁹Pm decay toward the permanent plateau |ρ_∞| ≈ |ρ₀|·(1 + σ_Sm·φ₀/λ_Pm).",
+  "a11y.skipToMain": "Skip to main content",
+  "Головна навігація": "Main navigation",
+  "Імпорт проєкту JSON": "Import project JSON"
 }

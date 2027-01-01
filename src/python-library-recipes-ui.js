@@ -13,7 +13,7 @@ function mountLibraryRecipeUI(host){
   '<label><span data-i18n="libraries.recipe.editor">'+escapeHTML(t('editor'))+'</span><textarea id="py-recipe-text" rows="12" maxlength="100000" spellcheck="false"></textarea></label>'+
   '<button type="button" id="py-recipe-run" data-i18n="libraries.recipe.run">'+escapeHTML(t('run'))+'</button><button type="button" id="py-recipe-cancel" data-i18n="libraries.recipe.cancel" hidden>'+escapeHTML(t('cancel'))+'</button>'+
   '<p id="py-recipe-status" role="status"></p><p id="py-recipe-error" role="alert" hidden></p><pre id="py-recipe-result" class="python-result"></pre><button type="button" id="py-recipe-result-export" data-i18n="libraries.recipe.resultExport" disabled>'+escapeHTML(t('resultExport'))+'</button>'+
-  '<input type="file" id="py-recipe-file" accept=".json" hidden>';
+  '<input type="file" id="py-recipe-file" accept=".json" aria-label="'+escapeHTML(t('import'))+'" hidden>';
  host.append(section);const connected=()=>section.isConnected&&activeSection==='libraries';let importSerial=0;
  const text=$('py-recipe-text');text.value=libraryRecipeDraft;
  let statusKey='empty',statusParams;

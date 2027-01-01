@@ -121,7 +121,7 @@ function calcPanelShow(cfg){
  form.onsubmit=e=>{e.preventDefault();clear();const calc=$(p+'-calc').value;
   try{const values=calcPanelValues(cfg,calc,raw()),bad=calcPanelCheck(cfg,calc,values);
    if(bad)throw Error(uiTranslator.t(cfg.i18n+'.error.number',{field:calcPanelText(cfg,cfg.i18n+'.f.'+bad.field)}));
-   const r=cfg.calcs[calc].run(values);calcPanelResults.set(cfg.action,r);
+   const r=cfg.calcs[calc].run(values,uiTranslator.t.bind(uiTranslator));calcPanelResults.set(cfg.action,r);
    renderResult(r);$(p+'-copy').disabled=false;$(p+'-svg').disabled=!r.svg;$(p+'-report').disabled=false;panelCalculated(form);
   }catch(err){$(p+'-error').textContent=calcPanelText(cfg,err.message);$(p+'-error').hidden=false;}
  };
