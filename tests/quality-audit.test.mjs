@@ -115,3 +115,23 @@ test('file inputs in src carry explicit accessible labels',()=>{
  assert.match(read('src/app.js'),/projectFile\.id='project-import-file';[^;]*;projectFile\.setAttribute\('aria-label'/);
  assert.match(read('src/python-library-recipes-ui.js'),/<input type="file" id="py-recipe-file"[^>]*aria-label=/);
 });
+
+test('every unit of panel inputs, results and tables has an English form',()=>{
+ const en=createTranslator(catalogs,'en'),units=new Map();
+ const add=(unit,where)=>{if(unit)units.set(unit,where);};
+ for(const cfg of [PP_PANEL,CH_PANEL])for(const calc of Object.keys(cfg.calcs)){
+  for(const k of cfg.calcs[calc].fields)add(cfg.fields[k][1],calc+' '+k);
+  const r=cfg.calcs[calc].run(calcPanelValues(cfg,calc,Object.fromEntries(Object.entries(cfg.fields).map(([k,[,,def,opts]])=>[k,opts?opts[0][0]:String(def)]))),en.t);
+  for(const [k,,u] of r.rows)add(u,calc+' '+k);
+  for(const tbl of [r.table,...(r.extraTables||[])].filter(Boolean))for(const [k,u] of tbl.columns)add(u,calc+' '+k);
+ }
+ for(const [unit,where] of units){const shown=/^(?:pp|ch)\./.test(unit)?en.t(unit):en.text(unit);assert.doesNotMatch(shown,/[а-яіїєґ]/i,where+': '+unit);}
+});
+
+test('panel templates send only their own keys through the panel-scoped text helper',()=>{
+ // calcPanelText() resolves keys with the panel prefix; any other key would be shown raw.
+ for(const file of fs.readdirSync(new URL('src/',root)).filter(name=>/(?:^calc-panel.*|-ui)\.js$/.test(name))){
+  const source=read('src/'+file);if(!/const t=k=>escapeHTML\((?:calcPanelText|steamSysText)/.test(source))continue;
+  assert.deepEqual(source.match(/\$\{t\('(?:report|workflow|calculator|calcPanel|share|ux)\.[^']*'\)\}/g)||[],[],file);
+ }
+});

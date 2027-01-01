@@ -24,6 +24,7 @@ const url=process.env.CALCULATOR_URL||'http://localhost:8080/';
  await p.selectOption('#language-select','en');await p.waitForFunction(()=>document.querySelector('.method h2')?.textContent.includes('Channel'));
  await p.selectOption('#ch-calc','channel');await p.fill('#ch-p','70');await p.fill('#ch-G','1500');await p.click('#ch-calculate');await p.waitForSelector('#ch-results table');
  const en=await p.locator('#process-view').innerText();assert.match(en,/Minimum DNBR/);assert.match(en,/Heat flux, kW\/m²/);assert.doesNotMatch(en,/[а-яіїєґ]{4,}/i);
+ const shown=await p.locator('#process-view').innerText();assert.doesNotMatch(shown,/\b(?:report|workflow|calculator|calcPanel|pp|ch)\.[a-z][\w.]*/i,'raw i18n key: '+(shown.match(/\b(?:report|workflow|calculator|calcPanel|pp|ch)\.[a-z][\w.]*/i)||[''])[0]);
  console.log('English interface PASS');
  assert.deepEqual(errors,[]);
 }finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1);});
