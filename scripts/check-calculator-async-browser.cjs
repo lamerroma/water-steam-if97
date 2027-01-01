@@ -32,7 +32,9 @@ const KEY='water-steam-if97-project-v1';
   assert.equal(await page.locator('#calculate').isDisabled(),true);
   await file.setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(original)});await page.waitForFunction(()=>document.querySelector('input[type=file][accept=".json,application/json"]').value==='');await finish();
   assert.equal(await count(),1);assert.equal(await page.locator('#input-b').inputValue(),'400');assert.equal(await page.locator('#copy-result-json:not([disabled])').count(),1);
-  await page.reload();await page.waitForFunction(()=>!document.querySelector('#calculate').disabled&&document.querySelector('#copy-result-json')?.disabled===false);assert.equal(await count(),1);assert.equal(await page.locator('#input-b').inputValue(),'400');
+  // Firefox restores the enabled state of a button on reload, before the app is ready to calculate.
+  await page.addInitScript(()=>document.addEventListener('readystatechange',()=>{if(document.readyState==='interactive')window.calcDisabledBeforeStart=document.querySelector('#calculate').disabled;}));
+  await page.reload();await page.waitForFunction(()=>!document.querySelector('#calculate').disabled&&document.querySelector('#copy-result-json')?.disabled===false);assert.equal(await page.evaluate(()=>window.calcDisabledBeforeStart),true,'Calculate must stay disabled until startup completes');assert.equal(await count(),1);assert.equal(await page.locator('#input-b').inputValue(),'400');
   console.log('Import during computation and reload restore the saved state without stale history PASS');
   for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);}
   await page.setViewportSize({width:1366,height:900});await page.selectOption('#language-select','en');assert.equal(await page.locator('#calculator-cancel').textContent(),'Cancel calculation');

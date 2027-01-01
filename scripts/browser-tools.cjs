@@ -34,5 +34,5 @@ exports.openOfflineApp=async(page,baseURL=process.env.CALCULATOR_URL||process.en
  await page.evaluate(()=>localStorage.clear());await page.reload();
  await page.waitForFunction(()=>navigator.serviceWorker.controller&&/готова|ready offline/.test(document.querySelector('#pwa-status')?.textContent||'')&&!document.querySelector('#calculate')?.disabled,null,{timeout:120000});
  await context.setOffline(true);await page.reload();
- await page.waitForFunction(()=>!document.querySelector('#calculate')?.disabled);
+ await page.waitForFunction(()=>document.querySelector('#calculate')?.disabled===false);
 };
