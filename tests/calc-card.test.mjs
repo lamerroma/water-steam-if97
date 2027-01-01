@@ -59,7 +59,8 @@ test('both languages: complete texts, no raw keys, balanced markup',()=>{
  }
 });
 test('number and formula notation',()=>{
- assert.equal(calcCardNumber(9.1266e-5),'9,1266·10⁻⁵');assert.equal(calcCardNumber(null),'—');assert.equal(calcCardNumber(.5,'en-US'),'0.5');
+ assert.equal(calcCardNumber(9.1266e-5),'9,127·10⁻⁵');assert.equal(calcCardNumber(10.6549),'10,65');assert.equal(calcCardNumber(205443.4).replace(/\s/g,''),'205443');
+ assert.match(calcCardMath({type:'sym',name:'q'},{symbols:{q:{m:['q']}}},{translate:k=>k,locale:'en-US',values:{q:10.65493}}),/10\.6549</);assert.equal(calcCardNumber(null),'—');assert.equal(calcCardNumber(.5,'en-US'),'0.5');
  const card={symbols:{m:{m:['μ','l']},q:{m:['q']},k:{m:['kF']},h:{m:['h′']}}},o={translate:k=>k,locale:'en-US'};
  // A number written as a·10ⁿ needs parentheses under a power.
  assert.match(calcCardMath(calcCardParse('m^0.29'),card,{...o,values:{m:9e-5}}),/<msup><mrow><mo>\(<\/mo>/);

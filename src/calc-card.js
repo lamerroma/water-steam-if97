@@ -42,14 +42,15 @@ export function calcCardEvaluate(node,values,functions={}){
  }
 }
 const calcCardEscape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// Six significant digits let the reader repeat the arithmetic by hand; very large and very small numbers as a·10ⁿ.
-function calcCardParts(v,locale){
+// Formulas show six significant digits, so the reader can repeat the arithmetic by hand;
+// tables show four, but never round the integer part; very large and very small numbers as a·10ⁿ.
+function calcCardParts(v,locale,digits=6){
  if(!Number.isFinite(v))return null;
- const a=Math.abs(v),scientific=a>=1e7||a>0&&a<1e-3,n=scientific?Math.floor(Math.log10(a)):0;
- return {mantissa:new Intl.NumberFormat(locale,{maximumSignificantDigits:6}).format(scientific?v/10**n:v),power:scientific?n:null};
+ const a=Math.abs(v),scientific=a>=1e7||a>0&&a<1e-3,n=scientific?Math.floor(Math.log10(a)):0,places=scientific||a<1?digits:Math.max(digits,Math.floor(Math.log10(a))+1);
+ return {mantissa:new Intl.NumberFormat(locale,{maximumSignificantDigits:places}).format(scientific?v/10**n:v),power:scientific?n:null};
 }
 export function calcCardNumber(v,locale='uk-UA'){
- const p=calcCardParts(v,locale);if(!p)return '—';
+ const p=calcCardParts(v,locale,4);if(!p)return '—';
  return p.mantissa+(p.power==null?'':'·10'+[...String(p.power)].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[c]||'⁻').join(''));
 }
 function calcCardNumberML(v,locale){
