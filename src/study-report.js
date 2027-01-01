@@ -19,6 +19,8 @@ import {PP_PANEL} from './power-plant-spec.js';
 import {CH_PANEL} from './channel-th-spec.js';
 import {STEAM_SYS_FIELDS,STEAM_SYS_CALCS,steamSysValues,steamSysVisible,steamSysRun} from './steam-system-spec.js';
 import {calcPanelValues,calcPanelVisible,calcPanelCheck} from './calc-panel-core.js';
+import {storedPanelSweep,readPanelSweep,runPanelSweep,panelSweepTable,panelSweepNotes,panelSweepSVG} from './calc-panel-sweep.js';
+import {parseNumber} from './units.js';
 import {evaluateFnProgram,fnSeriesChartSVG} from './water-functions.js';
 import {encodeShareLink} from './share-link.js';
 import {batchUnits} from './batch.js';
@@ -68,6 +70,7 @@ export function reportEntryShareLink(entry,baseUrl){
   return payload?encodeShareLink(payload,baseUrl):null;
  }catch{return null;}
 }
+export const reportHasPanelSweep=e=>e.input?.['pp-swOn']==='on'&&e.kind==='power-plant'||e.input?.['ch-swOn']==='on'&&e.kind==='channel';
 export function readStudyReport(value){
  if(value==null)return {author:'',assignment:'',intro:'',entries:[]};
  if(!value||typeof value!=='object'||!Array.isArray(value.entries)||value.entries.length>20||JSON.stringify(value).length>1000000)throw Error('Звіт: максимум 20 блоків і 1 МБ.');
@@ -116,7 +119,9 @@ export function evaluateReportEntry(e,options={}){
   const raw=panelRawFromInputs(cfg.fields,prefix,a),values=calcPanelValues(cfg,calc,raw),bad=calcPanelCheck(cfg,calc,values);
   if(bad)throw Error(t(cfg.i18n+'.error.number',{field:t(cfg.i18n+'.f.'+bad.field)}));
   const r=cfg.calcs[calc].run(values,t);
-  return {model:'IF97',calc,formulaKey:`${cfg.i18n}.formula.${calc}`,panelConfig:cfg,panelValues:values,rows:r.rows,table:r.table||null,extraTables:r.extraTables||[],svg:r.svg||'',extraSvgs:r.extraSvgs||[],notes:r.notes||[],states:[],input:a};
+  // Validation alone is cheap; only the exported document recomputes every point.
+  const study=storedPanelSweep(cfg,a,parseNumber);if(study)readPanelSweep(cfg,calc,values,study);
+  return {model:'IF97',calc,sweep:study&&options.sweep?runPanelSweep(cfg,calc,values,study,t):null,formulaKey:`${cfg.i18n}.formula.${calc}`,panelConfig:cfg,panelValues:values,rows:r.rows,table:r.table||null,extraTables:r.extraTables||[],svg:r.svg||'',extraSvgs:r.extraSvgs||[],notes:r.notes||[],states:[],input:a};
  }
  if(e.kind==='steam-system'){
   const calc=a['steam-calc']||Object.keys(STEAM_SYS_CALCS)[0];
@@ -165,6 +170,13 @@ function panelReportInputRows(kind,r,tKey,english=false){
  }
  return rows;
 }
+function panelSweepReportHTML(r,tKey,esc,num,table,english){
+ const q=r.sweep,s=(k,v)=>tKey('calcPanel.sweep.'+k,v),label=(key,unit)=>tKey(key)+(unit?', '+reportKeyText(unit,tKey,english):''),[id,unit]=r.panelConfig.fields[q.param];
+ if(!q.metrics.length)return `<h3>${esc(s('title'))}</h3><p>${esc(s('noPoints'))}</p>`;
+ const xLabel=label(r.panelConfig.i18n+'.f.'+id,unit),yLabel=label(q.metric,q.metrics.find(m=>m.key===q.metric).unit);
+ const tbl=panelSweepTable(q,q.metric,{number:'№',param:xLabel,value:yLabel,delta:s('delta'),pct:'Δ, %',status:s('status')},{valid:s('valid'),message:m=>REPORT_KEY_PREFIX.test(m)?tKey(m):s('invalid')});
+ return `<h3>${esc(s('title'))}: ${esc(xLabel)}</h3>${panelSweepSVG(q,q.metric,{xLabel,yLabel,pointsLabel:s('points'),baseLabel:s('current')})}${table(tbl.headers,tbl.rows.map(row=>row.map(v=>v==null?'—':typeof v==='string'?v:num(v))))}${panelSweepNotes(q).map(n=>`<p>${esc(s('notePoints',{points:n.points})+' '+reportKeyText(n.note,tKey,english))}</p>`).join('')}`;
+}
 function functionsReportBlockHTML(r,tKey,esc,num,t,english=false){
  const lines=r.fnResult.lines,charts=[];
  const body=lines.map(l=>{
@@ -186,7 +198,7 @@ export function studyReportHTML(title,report,{language='uk',version='',build='',
  const table=(headers,rows,className='')=>`<table${className?` class="${esc(className)}"`:''}><thead><tr>${headers.map(v=>`<th>${esc(v)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
  const blocks=report.entries.map((e,i)=>{
   const isPanelCalc=e.kind==='power-plant'||e.kind==='channel'||e.kind==='steam-system';
-  const r=e.kind==='diagram'?null:evaluateReportEntry(e,{language,translate:tKey});
+  const r=e.kind==='diagram'?null:evaluateReportEntry(e,{language,translate:tKey,sweep:true});
   const shareUrl=reportEntryShareLink(e,baseUrl);
   const verifyHTML=shareUrl?`<p class="verify-link">${esc(t('Посилання для перевірки','Verification link'))}: <a href="${esc(shareUrl)}">${esc(t('Відкрити розрахунок у калькуляторі','Open calculation in calculator'))}</a></p>`:'';
   if(e.kind==='diagram')return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(e.model)} · ${esc(reportKindLabel(e.kind,language))}</p><img src="${e.image}" alt="${esc(e.title)}"><p>${esc(e.caption)}</p><p class="comment">${esc(e.comment)}</p></section>`;
@@ -197,7 +209,7 @@ export function studyReportHTML(title,report,{language='uk',version='',build='',
    const extraTable=(r.table?renderTbl(r.table):'')+(r.extraTables||[]).map(renderTbl).join('');
    const extraSvgHTML=(r.extraSvgs||[]).map(x=>(x.title?`<h3>${esc(reportKeyText(x.title,tKey,english))}</h3>`:'')+x.svg).join('');
    const noteList=[tKey(r.formulaKey),...r.notes.map(n=>reportKeyText(n,tKey,english))];
-   return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(r.model)} · ${esc(reportKindLabel(e.kind,language))}</p><h3>${t('Вихідні дані (канонічні SI)','Inputs (canonical SI)')}</h3>${table([t('Параметр','Parameter'),t('Задано','Given'),t('Одиниця','Unit')],inputs)}${r.svg||''}${extraSvgHTML}${table([t('Величина','Quantity'),t('Значення','Value'),t('Одиниця','Unit')],resultRows)}${extraTable}<h3>${t('Формули та припущення','Formulas and assumptions')}</h3>${noteList.map(v=>`<p>${esc(v)}</p>`).join('')}<p class="comment">${esc(e.comment)}</p>${verifyHTML}</section>`;
+   return `<section><h2>${i+1}. ${esc(e.title)}</h2><p>${esc(t('Модель','Model'))}: ${esc(r.model)} · ${esc(reportKindLabel(e.kind,language))}</p><h3>${t('Вихідні дані (канонічні SI)','Inputs (canonical SI)')}</h3>${table([t('Параметр','Parameter'),t('Задано','Given'),t('Одиниця','Unit')],inputs)}${r.svg||''}${extraSvgHTML}${table([t('Величина','Quantity'),t('Значення','Value'),t('Одиниця','Unit')],resultRows)}${extraTable}${r.sweep?panelSweepReportHTML(r,tKey,esc,num,table,english):''}<h3>${t('Формули та припущення','Formulas and assumptions')}</h3>${noteList.map(v=>`<p>${esc(v)}</p>`).join('')}<p class="comment">${esc(e.comment)}</p>${verifyHTML}</section>`;
   }
   if(e.kind==='functions'){
    const modelRow=[[t('Формуляція','Formulation'),r.model,'—']];

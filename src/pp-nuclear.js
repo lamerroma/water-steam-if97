@@ -115,8 +115,9 @@ export function ppnDecayHeat({model='ans51',P0,tOpDays,tCoolHours,safetyFactor=1
 
 // VVER/PWR pressurizer surge response: isentropic steam compression/expansion
 // vs adiabatic thermodynamic equilibrium, plus spray/heater control requirements.
+// profile=false skips the p(dV) chart points, which dominate the cost.
 // Units: p1 MPa, Vtot/Vw1/dV/Vloop m³, T K, Qheater kJ, m kg.
-export function ppnPressurizer({p1=15.7,Vtot=79,Vw1=55,surgeMode='volume',dV=0,Vloop=370,Tavg1=578.15,Tavg2=588.15,Tspray=563.15}){
+export function ppnPressurizer({p1=15.7,Vtot=79,Vw1=55,surgeMode='volume',dV=0,Vloop=370,Tavg1=578.15,Tavg2=588.15,Tspray=563.15,profile=true}){
  if(!(p1>=.5&&p1<=21.5))throw Error('pp.error.pressure');
  if(!(Vtot>0&&Vw1>0&&Vw1<Vtot))throw Error('pp.error.pzrVolume');
  if(!PPN_PZR_MODES.includes(surgeMode))throw Error('pp.error.method');
@@ -162,7 +163,7 @@ export function ppnPressurizer({p1=15.7,Vtot=79,Vw1=55,surgeMode='volume',dV=0,V
  }
  const maxSpan=Math.max(Math.abs(surgeV)*1.4,.25*Math.min(Vw1,Vg1));
  const dvMin=-Math.min(.6*Vw1,maxSpan),dvMax=Math.min(.6*Vg1,maxSpan),curve=[];
- for(let i=0;i<=24;i++){
+ for(let i=0;profile&&i<=24;i++){
   const dv=dvMin+(dvMax-dvMin)*i/24,pt=pzrPoint(dv);
   curve.push({dv,pIsen:pt.pIsen,pEq:pt.pEq});
  }
@@ -282,7 +283,7 @@ export function ppnXenon({phi0=3e13,powerFinalPct=0,sigmaXMb=2,sfSa=.6,rhoMargin
 
 // Single-phase natural circulation loop steady-state balance on IF97 properties.
 // Driving head Δρ·g·ΔH balanced against loop hydraulic resistance calibrated at (Gnom, dpNom).
-export function ppnNaturalCirc({p=15.7,Tcold=558.15,dH=7.5,Gnom=17600,dpNom=.65,Qcore=60}={}){
+export function ppnNaturalCirc({p=15.7,Tcold=558.15,dH=7.5,Gnom=17600,dpNom=.65,Qcore=60,profile=true}={}){
  if(!(p>=.1&&p<22&&Number.isFinite(p)))throw Error('pp.error.pressure');
  if(!(Tcold>273.15&&Number.isFinite(Tcold)))throw Error('pp.error.temperature');
  if(!(dH>0&&Number.isFinite(dH))||!(Gnom>0&&Number.isFinite(Gnom))||!(dpNom>0&&Number.isFinite(dpNom))||!(Qcore>0&&Number.isFinite(Qcore)))throw Error('pp.error.coefficient');
@@ -315,7 +316,7 @@ export function ppnNaturalCirc({p=15.7,Tcold=558.15,dH=7.5,Gnom=17600,dpNom=.65,
   return {Q:qMW,G,flowPct:100*G/Gnom,Thot:fin.hot.T,dT:fin.hot.T-cold.T,subcooling:sat.T-fin.hot.T,dpDrive:fin.dpDrive,dpLoss:fin.dpLoss,rhoHot:fin.hot.rho};
  };
  const op=solveAtQ(Qcore),curve=[],tableRows=[];
- for(let i=1;i<=20;i++){
+ for(let i=1;profile&&i<=20;i++){
   const q=Qmax*(.05+.90*(i-1)/19),pt=solveAtQ(q);
   if(pt){curve.push({Q:pt.Q,ThotC:pt.Thot-273.15,TsatC:sat.T-273.15});if(i%2===1||i===20)tableRows.push(pt);}
  }
@@ -331,7 +332,7 @@ const PPN_LPM=Math.LN2/(53.08*3600);
 
 // VVER/PWR containment adiabatic LOCA peak pressure/temperature with IF97 + ideal air + spray.
 // Units: Vc m³, m1/mSpray kg, p MPa (abs), T K, QaddGJ GJ.
-export function ppnContainment({Vc=60000,m1=250000,p1=15.7,T1=578.15,p0=.101325,T0=303.15,rh0=.5,QaddGJ=0,mSpray=0,Tspray=313.15,pDesign=.5}={}){
+export function ppnContainment({Vc=60000,m1=250000,p1=15.7,T1=578.15,p0=.101325,T0=303.15,rh0=.5,QaddGJ=0,mSpray=0,Tspray=313.15,pDesign=.5,profile=true}={}){
  if(!(Vc>0&&Number.isFinite(Vc))||!(m1>0&&Number.isFinite(m1))||!(pDesign>0&&Number.isFinite(pDesign)))throw Error('pp.error.coefficient');
  if(!(p1>.1&&p1<22&&Number.isFinite(p1))||!(p0>=.05&&p0<=1&&Number.isFinite(p0)))throw Error('pp.error.pressure');
  if(!(T0>273.15&&T0<400&&Number.isFinite(T0))||!(Tspray>273.15&&Number.isFinite(Tspray)))throw Error('pp.error.temperature');
@@ -376,11 +377,11 @@ export function ppnContainment({Vc=60000,m1=250000,p1=15.7,T1=578.15,p0=.101325,
  };
  const noSpray=solveWithSpray(0),cur=mSpray>0?solveWithSpray(mSpray):noSpray;
  const maxSprTon=Math.max(600,(mSpray/1e3)*1.5),curve=[];
- for(let i=0;i<=20;i++){
+ for(let i=0;profile&&i<=20;i++){
   const mSprTon=maxSprTon*i/20,st=solveWithSpray(mSprTon*1e3);
   curve.push({mSprTon,pTot:st.pTot,pDesign});
  }
- const rawMiles=[0,100,200,300,400,600,+(mSpray/1e3).toFixed(1)];
+ const rawMiles=profile?[0,100,200,300,400,600,+(mSpray/1e3).toFixed(1)]:[];
  const milestones=[...new Set(rawMiles)].sort((a,b)=>a-b).map(mSprTon=>{
   const s=solveWithSpray(mSprTon*1e3);
   return {mSprTon,pTot:s.pTot,pSteam:s.pSteam,pAir:s.pAir,TC:s.T-273.15,xSteam:s.xSteam};

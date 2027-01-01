@@ -144,8 +144,8 @@ export const PP_CALCS={
    if(['pzrVloop','pzrT1','pzrT2'].includes(k))return mode==='temp';
    return true;
   }),
-  run:(v,translate)=>{
-   const t=ppSpecTr(translate),r=ppnPressurizer({p1:v.pzrP1,Vtot:v.pzrVtot,Vw1:v.pzrVw1,surgeMode:v.pzrMode||'volume',dV:v.pzrDv,Vloop:v.pzrVloop,Tavg1:v.pzrT1+PP_SPEC_K,Tavg2:v.pzrT2+PP_SPEC_K,Tspray:v.pzrTspray+PP_SPEC_K});
+  run:(v,translate,{rowsOnly=false}={})=>{
+   const t=ppSpecTr(translate),r=ppnPressurizer({p1:v.pzrP1,Vtot:v.pzrVtot,Vw1:v.pzrVw1,surgeMode:v.pzrMode||'volume',dV:v.pzrDv,Vloop:v.pzrVloop,Tavg1:v.pzrT1+PP_SPEC_K,Tavg2:v.pzrT2+PP_SPEC_K,Tspray:v.pzrTspray+PP_SPEC_K,profile:!rowsOnly});
    const rows=[ppSpecRow('pzrTsat1',r.Tsat1-PP_SPEC_K,'°C'),ppSpecRow('pzrSurgeV',r.surgeV,'м³'),ppSpecRow('pzrVw2',r.Vw2,'м³'),
     ppSpecRow('pzrPisen',r.pIsen,'МПа'),ppSpecRow('pzrTgIsen',r.TgIsen-PP_SPEC_K,'°C'),ppSpecRow('pzrPeq',r.pEq,'МПа'),ppSpecRow('pzrTeq',r.TEq-PP_SPEC_K,'°C'),
     ppSpecRow('pzrDmSteam',r.dmSteam,'кг'),ppSpecRow('pzrMspray',r.mSpray,'кг'),ppSpecRow('pzrMcond',r.mCondSpray,'кг'),ppSpecRow('pzrQheater',r.Qheater/1e3,'МДж')];
@@ -191,8 +191,8 @@ export const PP_CALCS={
    {label:'pp.preset.ncVver440',values:{ncP:12.26,ncTcold:267,ncDh:6.5,ncGnom:9800,ncDpNom:.45,ncQ:28}},
    {label:'pp.preset.ncAp1000',values:{ncP:15.51,ncTcold:281,ncDh:8.2,ncGnom:14500,ncDpNom:.7,ncQ:68}}
   ],
-  run:(v,translate)=>{
-   const t=ppSpecTr(translate),r=ppnNaturalCirc({p:v.ncP,Tcold:v.ncTcold+PP_SPEC_K,dH:v.ncDh,Gnom:v.ncGnom,dpNom:v.ncDpNom,Qcore:v.ncQ});
+  run:(v,translate,{rowsOnly=false}={})=>{
+   const t=ppSpecTr(translate),r=ppnNaturalCirc({p:v.ncP,Tcold:v.ncTcold+PP_SPEC_K,dH:v.ncDh,Gnom:v.ncGnom,dpNom:v.ncDpNom,Qcore:v.ncQ,profile:!rowsOnly});
    const rows=[ppSpecRow('ncTsat',r.Tsat-PP_SPEC_K,'°C'),ppSpecRow('ncQmax',r.Qmax,'МВт'),ppSpecRow('ncGmax',r.Gmax,'кг/с'),
     ppSpecRow('ncG',r.op?r.op.G:null,'кг/с'),ppSpecRow('ncFlowPct',r.op?r.op.flowPct:null,'%'),
     ppSpecRow('ncThot',r.op?r.op.Thot-PP_SPEC_K:null,'°C'),ppSpecRow('ncDt',r.op?r.op.dT:null,'K'),
@@ -228,8 +228,8 @@ export const PP_CALCS={
    {label:'pp.preset.cntVverSpray',values:{cntVc:60000,cntM1:250,cntP1:15.7,cntT1:305,cntP0:.101325,cntT0:30,cntRh0:50,cntQadd:50,cntMspray:300,cntTspray:40,cntPdes:.5}},
    {label:'pp.preset.cntAp1000',values:{cntVc:58300,cntM1:240,cntP1:15.51,cntT1:300,cntP0:.101325,cntT0:35,cntRh0:50,cntQadd:0,cntMspray:0,cntTspray:40,cntPdes:.5}}
   ],
-  run:(v,translate)=>{
-   const t=ppSpecTr(translate),r=ppnContainment({Vc:v.cntVc,m1:v.cntM1*1e3,p1:v.cntP1,T1:v.cntT1+PP_SPEC_K,p0:v.cntP0,T0:v.cntT0+PP_SPEC_K,rh0:v.cntRh0/100,QaddGJ:v.cntQadd,mSpray:v.cntMspray*1e3,Tspray:v.cntTspray+PP_SPEC_K,pDesign:v.cntPdes});
+  run:(v,translate,{rowsOnly=false}={})=>{
+   const t=ppSpecTr(translate),r=ppnContainment({Vc:v.cntVc,m1:v.cntM1*1e3,p1:v.cntP1,T1:v.cntT1+PP_SPEC_K,p0:v.cntP0,T0:v.cntT0+PP_SPEC_K,rh0:v.cntRh0/100,QaddGJ:v.cntQadd,mSpray:v.cntMspray*1e3,Tspray:v.cntTspray+PP_SPEC_K,pDesign:v.cntPdes,profile:!rowsOnly});
    const rows=[ppSpecRow('cntPtot',r.cur.pTot,'МПа'),ppSpecRow('cntPsteam',r.cur.pSteam,'МПа'),ppSpecRow('cntPair',r.cur.pAir,'МПа'),
     ppSpecRow('cntTemp',r.cur.T-PP_SPEC_K,'°C'),ppSpecRow('cntX',r.cur.xSteam),ppSpecRow('cntPnoSpray',r.noSpray.pTot,'МПа'),
     ppSpecRow('cntDpSpray',r.dpSpray,'МПа'),ppSpecRow('cntMargin',r.margin,'МПа'),ppSpecRow('cntQrel',r.QrelGJ,'pp.u.gj'),

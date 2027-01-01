@@ -1,4 +1,4 @@
-import {readStudyReport,studyReportHTML,reportKindLabel,evaluateReportEntry,reportMetricLabel} from './study-report.js';
+import {reportHasPanelSweep,readStudyReport,studyReportHTML,reportKindLabel,evaluateReportEntry,reportMetricLabel} from './study-report.js';
 let studyReport=readStudyReport(null),flowReportInput=null;
 const studyMessage=message=>{if($('ui-report-status'))$('ui-report-status').textContent=uiTranslator.text(message);if($('study-status'))$('study-status').textContent=message;else $('result-status').textContent=message;};
 function appendStudyEntry(entry){if(entry.kind==='flow'&&activeSection==='flow'&&panelForm()?.dataset.calculated==='true')entry={...entry,origin:{inputs:panelInputs(panelForm()),calculated:true,model:modelValue()}};try{studyReport=readStudyReport({...studyReport,entries:[...studyReport.entries,{title:'',comment:'',model:modelValue(),...entry}]});saveProject();studyMessage(uiTranslator.t('report.added'));}catch(e){studyMessage(e.message);}}
@@ -19,7 +19,7 @@ function captureStudyCalculation(){
 var studyRenderRunner,studyRenderRevision=0;
 function reportLabelSubset(language){
  const catalog=LOCALIZATION_CATALOGS?.[language]||LOCALIZATION_CATALOGS?.uk||{};
- return Object.fromEntries(Object.entries(catalog).filter(([k])=>/^(?:pp|ch|steam|fn)\./.test(k)));
+ return Object.fromEntries(Object.entries(catalog).filter(([k])=>/^(?:pp|ch|steam|fn|calcPanel)\./.test(k)));
 }
 function cancelStudyRender(){studyRenderRevision++;studyRenderRunner?.cancel();for(const id of ['study-export','study-preview','study-print'])if($(id))$(id).disabled=false;if($('study-render-cancel'))$('study-render-cancel').hidden=true;}
 async function studyRender(action){
@@ -27,7 +27,7 @@ async function studyRender(action){
  const current=()=>revision===studyRenderRevision&&section===activeSection&&snapshot===JSON.stringify(studyReport)&&language===uiTranslator.language&&title===$('project-title').value;
  try{
   let html;
-  if(studyReport.entries.some(e=>e.kind==='rankine-sweep')){
+  if(studyReport.entries.some(e=>e.kind==='rankine-sweep'||reportHasPanelSweep(e))){
    studyRenderRunner??=createAppCalculationRunner(120000);for(const id of ['study-export','study-preview','study-print'])if($(id))$(id).disabled=true;if($('study-render-cancel'))$('study-render-cancel').hidden=false;studyMessage(language==='en'?'Calculating report in background…':'Фоновий розрахунок звіту…');
    html=await studyRenderRunner.studyReport(title,studyReport,{...options,labels:reportLabelSubset(language)});
   }else{

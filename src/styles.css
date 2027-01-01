@@ -664,6 +664,7 @@ body.ui-task-layout{height:auto;min-height:100dvh}
 /* Stage 1 navigation, actions and accessible dark theme. */
 .calc-panel-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:.6rem 0}
 .calc-panel-actions [role=status]{color:var(--muted);font-size:.9rem}
+.calc-panel-sweep{margin:.8rem 0;padding:.6rem .8rem;border:1px solid var(--line);border-radius:6px;min-width:0}.calc-panel-sweep>summary{cursor:pointer}.calc-panel-sweep-intro{margin:.5rem 0;max-width:80ch}.calc-panel-sweep .calc-panel-actions label{min-width:0;max-width:100%}.calc-panel-sweep .calc-panel-actions select{max-width:100%}#process-view .calc-panel-sweep .sat-table{table-layout:auto;min-width:560px;max-width:960px}#process-view .calc-panel-sweep .sat-table th:first-child,#process-view .calc-panel-sweep .sat-table td:first-child{width:3rem;min-width:0}#process-view .calc-panel-sweep .sat-table th{overflow-wrap:normal}#process-view .calc-panel-sweep .sat-table td{overflow-wrap:normal;white-space:nowrap}#process-view .calc-panel-sweep .sat-table td:nth-child(6){white-space:normal;min-width:12rem;text-align:left}
 .diagram-switcher{display:inline-flex;flex-wrap:wrap;gap:.25rem;align-items:center}
 .diagram-switcher button{padding:.25rem .6rem;font-size:.9rem;margin:0}
 .diagram-switcher button[aria-pressed=true]{background:#2865a2;color:#fff;border-color:#20558a;font-weight:600}
