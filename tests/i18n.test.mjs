@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {ukrainianUnitText,ukrainianUnitCell} from '../src/unit-text.js';
 import {createTranslator} from '../src/i18n.js';
 import {formatProperty} from '../src/ux-display.js';
 const catalogs={};
@@ -49,8 +50,8 @@ test('language selector applies input immediately and handles input plus change 
  document.getElementById=()=>select;
  document.createTreeWalker=()=>{let visited=false;return {currentNode:text,nextNode(){if(visited)return false;visited=true;return true;}};};
  const saved=new Map();let updates=0;document.addEventListener('languagechange',()=>updates++);
- const source=(await readFile(new URL('../src/i18n-ui.js',import.meta.url),'utf8')).replace(/^import .*;\n/,'');
- vm.runInNewContext(source,{createTranslator,LOCALIZATION_CATALOGS:catalogs,document,
+ const source=(await readFile(new URL('../src/i18n-ui.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
+ vm.runInNewContext(source,{createTranslator,ukrainianUnitText,ukrainianUnitCell,LOCALIZATION_CATALOGS:catalogs,document,
   localStorage:{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)},
   MutationObserver:class{observe(){}disconnect(){}},NodeFilter:{SHOW_TEXT:4},
   Option:class{},CustomEvent,queueMicrotask:callback=>callback()});

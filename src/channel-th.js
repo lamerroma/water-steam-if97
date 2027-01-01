@@ -37,7 +37,7 @@ import {calculate} from './engine.js';
 const CH_G=9.80665;
 // Darcy factor: laminar 64/Re below Re = 2040, Colebrook–White above (as fluids'
 // friction_factor; no separate transition model).
-function chDarcy(Re,eD=0){
+export function chDarcy(Re,eD=0){
  if(!(Re>0))throw Error('ch.error.massFlux');
  if(Re<2040)return 64/Re;
  const residual=y=>y+2*Math.log10(eD/3.7+2.51*y/Re);let lo=1e-8,hi=1000;
@@ -164,10 +164,10 @@ export function chZuber(sat,K=.131){return K*sat.hfg*Math.sqrt(sat.rhog)*(CH_G*s
 // Axial heat-flux shape: uniform, or chopped cosine q(z) = qmax·cos(π(z − L/2)/Le)
 // with extrapolated length Le ≥ L. Returns the peak-to-average ratio as well.
 export function chHeatFluxShape(shape,L,Le){
- if(shape==='uniform')return {f:()=>1,peaking:1};
+ if(shape==='uniform')return {f:()=>1,average:()=>1,peaking:1};
  chFinite('length',L);if(!(Le>=L))throw Error('ch.error.extrapolated');
  const a=Math.PI/Le,mean=2*Math.sin(a*L/2)/(a*L);
- return {f:z=>Math.cos(a*(z-L/2)),peaking:1/mean};
+ return {f:z=>Math.cos(a*(z-L/2)),average:(z1,z2)=>(Math.sin(a*(z2-L/2))-Math.sin(a*(z1-L/2)))/(a*(z2-z1)),peaking:1/mean};
 }
 
 // Rod-bundle unit-cell geometry (per one heated rod) or round tube.
@@ -292,7 +292,7 @@ function chValidateFuelGeom({dOut,cladThickness,dPellet,dHole=0,densityTD=.95}){
  return {rCo,rCi,rFo,rFi};
 }
 
-function chRadialFromTco(o){
+export function chRadialFromTco(o){
  const {qLinear,Tco,dOut,cladThickness,gapH,dPellet,dHole=0,cladMaterial='e110',densityTD=.95,nodes=24,cladConductivityFn,uo2ConductivityFn}=o;
  for(const [k,v] of [['heatFlux',qLinear],['temperature',Tco],['heatFlux',gapH]])chFinite(k,v);
  const {rCo,rCi,rFo,rFi}=chValidateFuelGeom({dOut,cladThickness,dPellet,dHole,densityTD});
@@ -390,7 +390,8 @@ export function chChannel(o){
  const dz=L/N;
  for(let i=0;i<=N;i++){
   const z=i*dz;
-  if(i>0){const zm=z-dz/2;h+=q(zm)*perimeter*dz/(G*area);}
+  // Exact heat input of the step, so that the heat balance of the channel closes.
+  if(i>0)h+=(shape==='uniform'?qAvg:qMax*shapeFn.average(z-dz,z))*perimeter*dz/(G*area);
   const xe=(h-sat.hl)/sat.hfg,x=Math.min(Math.max(xe,0),1),qz=q(z);
   let Tb,Tw,regime,rhoLiquid=null;
   if(xe<0){
@@ -446,7 +447,7 @@ export function chChannel(o){
   dpFric,dpAcc,dpGrav,dpGrid,dpTotal:dpFric+dpAcc+dpGrav+dpGrid,notes};
 }
 
-function chSatDerivs(p){
+export function chSatDerivs(p){
  const dp=Math.max(1e-5,1e-4*p),pLo=Math.max(.002,p-dp),pHi=Math.min(22,p+dp),span=(pHi-pLo)*1e6;
  const l=calculate('px',p,0).state,g=calculate('px',p,1).state;
  const lLo=calculate('px',pLo,0).state,lHi=calculate('px',pHi,0).state;

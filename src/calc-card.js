@@ -5,13 +5,14 @@
 // shown to the reader gives the value returned by the calculation model.
 //
 // Card: {symbols, functions?, values(inputs), steps, notes, compare?, limits?, sources}
-//  symbols:   name -> {m:[base, ...subscripts], label, unit}; subscript '@in' is translated
+//  symbols:   name -> {m:[base, ...subscripts], label, unit, info?: a value without a formula}; subscript '@in' is translated
 //  values:    panel inputs -> {symbol: number}, in the units declared by the symbols
 //  steps:     [{title, sym, expr, also?:[unit, factor], when?(values)}]
+//  A label or title is a key or [key, [name key, parameters]] for a text with {name}.
 //  compare:   {title, rows:[{sym|label, now?(values), ref, unit}], note?, ref is a number or [min,max]}
-//  limits:    [{title, rows:[{sym, min?, max?, unit?, scale?}], note?}]
-// Functions ln, lg, exp, arctg and the constant pi are built in; card functions take one or two arguments.
-const CALC_CARD_FUNCTIONS={exp:Math.exp,ln:Math.log,lg:Math.log10,arctg:Math.atan};
+//  limits:    [{title, when?(values), rows:[{sym, min?, max?, unit?, scale?}], note?}]
+// Functions ln, lg, exp, arctg, sin, cos, arccos, max, min, abs and the constant pi are built in; card functions take one or two arguments.
+const CALC_CARD_FUNCTIONS={exp:Math.exp,ln:Math.log,lg:Math.log10,arctg:Math.atan,sin:Math.sin,cos:Math.cos,arccos:Math.acos,max:Math.max,min:Math.min,abs:Math.abs};
 export const CARD_K=273.15;
 export const cardSym=(m,label,unit)=>({m:Array.isArray(m)?m:[m],label,unit:unit||''});
 export function calcCardParse(text){
@@ -81,8 +82,9 @@ export function calcCardMath(node,card,{translate,locale='uk-UA',values=null}){
    case 'pi':return '<mi>π</mi>';
    case 'sym':return values?calcCardNumberML(values[n.name],locale):calcCardSymbol(card.symbols[n.name].m,translate);
    case 'neg':return `<mrow><mo>−</mo>${isSum(n.a)?paren(draw(n.a,inline)):draw(n.a,inline)}</mrow>`;
-   case 'call':return n.name==='exp'?`<msup><mi>e</mi><mrow>${draw(n.a,true)}</mrow></msup>`:`<mrow>${CALC_CARD_FUNCTIONS[n.name]?`<mi>${n.name}</mi>`:calcCardSymbol(card.functions[n.name].m,translate)}${paren(draw(n.a,true)+(n.b?'<mo>;</mo>'+draw(n.b,true):''))}</mrow>`;
-   case 'pow':return `<msup>${(n.a.type==='sym'||n.a.type==='num')&&!scientific(n.a)?`<mrow>${draw(n.a,inline)}</mrow>`:paren(draw(n.a,inline))}<mrow>${draw(n.b,true)}</mrow></msup>`;
+   case 'call':return n.name==='abs'?`<mrow><mo>|</mo>${draw(n.a,true)}<mo>|</mo></mrow>`:n.name==='exp'?`<msup><mi>e</mi><mrow>${draw(n.a,true)}</mrow></msup>`:`<mrow>${CALC_CARD_FUNCTIONS[n.name]?`<mi>${n.name}</mi>`:calcCardSymbol(card.functions[n.name].m,translate)}${paren(draw(n.a,true)+(n.b?'<mo>;</mo>'+draw(n.b,true):''))}</mrow>`;
+   // A power of one half of an expression is a square root; correlations keep x^0.5 of a symbol.
+   case 'pow':return n.b.type==='num'&&n.b.text==='0.5'&&n.a.type!=='sym'?`<msqrt>${draw(n.a,inline)}</msqrt>`:`<msup>${(n.a.type==='sym'||n.a.type==='num')&&!scientific(n.a)?`<mrow>${draw(n.a,inline)}</mrow>`:paren(draw(n.a,inline))}<mrow>${draw(n.b,true)}</mrow></msup>`;
    case '/':if(inline)return `<mrow>${isSum(n.a)?paren(draw(n.a,true)):draw(n.a,true)}<mo>/</mo>${isSum(n.b)||n.b.type==='*'||n.b.type==='/'||scientific(n.b)?paren(draw(n.b,true)):draw(n.b,true)}</mrow>`;
     return `<mfrac><mrow>${draw(n.a)}</mrow><mrow>${draw(n.b)}</mrow></mfrac>`;
    case '*':return `<mrow>${isSum(n.a)?paren(draw(n.a,inline)):draw(n.a,inline)}<mo>·</mo>${isSum(n.b)?paren(draw(n.b,inline)):draw(n.b,inline)}</mrow>`;
@@ -97,7 +99,7 @@ export function calcCardLimitState(row,values){
 }
 // values == null: nothing calculated yet, symbols only.
 export function calcCardHTML(card,{translate,unitText=u=>u,locale='uk-UA',values=null}){
- const esc=calcCardEscape,t=(k,p)=>esc(translate('card.'+k,p)),label=k=>esc(translate(k)),unit=u=>u?esc(unitText(u)):'',num=v=>esc(calcCardNumber(v,locale));
+ const esc=calcCardEscape,t=(k,p)=>esc(translate('card.'+k,p)),text=k=>Array.isArray(k)?translate(k[0],{name:translate(...k[1])}):translate(k),label=k=>esc(text(k)),unit=u=>u?esc(unitText(u)):'',num=v=>esc(calcCardNumber(v,locale));
  const math=(x,block)=>`<math${block?' display="block"':''}><mrow>${x}</mrow></math>`,sym=name=>calcCardSymbol(card.symbols[name].m,translate);
  const steps=card.steps.filter(s=>!values||!s.when||s.when(values)),open=new Set(['formulas']);
  const section=(id,title,body,badge='')=>`<details class="calc-card-section" data-card-section="${id}"${open.has(id)?' open':''}><summary>${title}${badge}</summary>${body}</details>`;
@@ -115,8 +117,8 @@ export function calcCardHTML(card,{translate,unitText=u=>u,locale='uk-UA',values
   const c=card.compare,ref=r=>Array.isArray(r.ref)?range(...r.ref):num(r.ref);
   html+=section('compare',label(c.title),table([t('quantity'),...(values?[t('now')]:[]),label(c.column),t('unit')],c.rows.filter(r=>!values||Number.isFinite(r.now(values))).map(r=>[r.sym?named(r.sym,r.label):label(r.label),...(values?[num(r.now(values))]:[]),ref(r),unit(r.unit)||'—']))+(c.notes||[]).map(n=>`<p>${label(n)}</p>`).join(''));
  }
- const states=(card.limits||[]).flatMap(l=>l.rows.map(r=>calcCardLimitState(r,values))),outside=states.filter(s=>s===false).length;
- const limits=(card.limits||[]).map(l=>`<h4>${label(l.title)}</h4>${table([t('quantity'),...(values?[t('now')]:[]),t('range'),t('unit'),...(values?[t('check')]:[])],l.rows.map(r=>{const k=r.scale||1,state=calcCardLimitState(r,values);return [named(r.sym),...(values?[num(values[r.sym]*k)]:[]),range(r.min==null?null:r.min*k,r.max==null?null:r.max*k),unit(r.unit||card.symbols[r.sym].unit)||'—',...(values?[state==null?'—':state?'✓ '+t('inside'):`<strong class="calc-card-outside">${t('outside')}</strong>`]:[])];}))}${l.note?`<p>${label(l.note)}</p>`:''}`).join('');
+ const cardLimits=(card.limits||[]).filter(l=>!values||!l.when||l.when(values)),states=cardLimits.flatMap(l=>l.rows.map(r=>calcCardLimitState(r,values))),outside=states.filter(s=>s===false).length;
+ const limits=cardLimits.map(l=>`<h4>${label(l.title)}</h4>${table([t('quantity'),...(values?[t('now')]:[]),t('range'),t('unit'),...(values?[t('check')]:[])],l.rows.map(r=>{const k=r.scale||1,state=calcCardLimitState(r,values);return [named(r.sym),...(values?[num(values[r.sym]*k)]:[]),range(r.min==null?null:r.min*k,r.max==null?null:r.max*k),unit(r.unit||card.symbols[r.sym].unit)||'—',...(values?[state==null?'—':state?'✓ '+t('inside'):`<strong class="calc-card-outside">${t('outside')}</strong>`]:[])];}))}${l.note?`<p>${label(l.note)}</p>`:''}`).join('');
  html+=section('limits',t('limits'),limits+(outside?`<p>${t('outsideHint')}</p>`:'')+`<ul>${card.assumptions.map(a=>`<li>${label(a)}</li>`).join('')}</ul>`,outside?` <span class="calc-card-badge">${t('outsideCount',{count:outside})}</span>`:'');
  html+=section('sources',t('sources'),`<ul>${card.sources.map(s=>`<li>${label(s)}</li>`).join('')}</ul>`);
  return html;

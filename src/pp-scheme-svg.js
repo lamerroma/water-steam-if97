@@ -85,7 +85,7 @@ export function ppSchemeDiagramSVG(r,translate){
  svg+=`<line x1="592" y1="376" x2="574" y2="376" stroke="${water}" stroke-width="2.2" marker-end="url(#${mid}-w)"/>`;
  svg+=box(450,348,122,56,'#e8f1fa',water,[`${t('pp.sch.lph')} (×${lpList.length})`,`${ppSchNum(lpOutT,0)} °C`,`Σ${ppSchNum(lpFlow,1)} ${t('pp.sch.kgs')}`]);
  svg+=`<path d="M450 376 H412 V320" fill="none" stroke="${water}" stroke-width="2.2" marker-end="url(#${mid}-w)"/>`;
- svg+=box(360,260,104,58,'#eef5e8','#4f772d',[t('pp.sch.dea'),`${ppSchNum(dea.p,2)} MPa`,`${ppSchNum(dea.sat.T-K,0)} °C`]);
+ svg+=box(360,260,104,58,'#eef5e8','#4f772d',[t('pp.sch.dea'),`${ppSchNum(dea.ph,2)} MPa`,`${ppSchNum(dea.sat.T-K,0)} °C`]);
  svg+=`<path d="M360 289 H318 V356" fill="none" stroke="${water}" stroke-width="2.2" marker-end="url(#${mid}-w)"/>`;
  svg+=`<circle cx="318" cy="376" r="18" fill="#e8f1fa" stroke="${water}" stroke-width="1.6"/>`;
  svg+=`<text x="318" y="380" text-anchor="middle" font-size="10" font-weight="600" fill="#18364e">${ppSchEsc(t('pp.sch.fp'))}</text>`;

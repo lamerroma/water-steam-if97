@@ -74,14 +74,15 @@ export function pptBaumann({p0,T0,pk,eta=.85,a=1,steps=40}){
  const s0=pptStagnation(p0,T0,0);pptPositive('pressure',pk);if(pk>=p0)throw Error('pp.error.backPressure');
  if(!(eta>0&&eta<=1))throw Error('pp.error.coefficient');if(!(a>=0&&a<=2))throw Error('pp.error.coefficient');
  const N=Math.max(5,Math.min(200,Math.round(steps))),ratio=(pk/p0)**(1/N),y=st=>st.x!=null&&st.x<1?1-st.x:0;
- let st=s0.static,dry=s0.static;const line=[[st.s,st.h]],dryLine=[[st.s,st.h]];
+ let st=s0.static,dry=s0.static,last;const line=[[st.s,st.h]],dryLine=[[st.s,st.h]];
  for(let i=1;i<=N;i++){
   const p=p0*ratio**i;
   const hs=pptState('ps',p,st.s).h,trial=pptState('ph',p,st.h-eta*(st.h-hs));
   const etaLocal=eta*(1-a*(y(st)+y(trial))/2),next=pptState('ph',p,st.h-etaLocal*(st.h-hs));
+  last={N,ratio,h:st.h,hs,y1:y(st),y2:y(trial),eta:etaLocal};
   st=next;line.push([st.s,st.h]);
   const hd=pptState('ps',p,dry.s).h;dry=pptState('ph',p,dry.h-eta*(dry.h-hd));dryLine.push([dry.s,dry.h]);
  }
  const ks=pptState('ps',pk,s0.s),Hs=s0.static.h-ks.h;
- return {h0:s0.static.h,s0:s0.static.s,hk:st.h,Tk:st.T,xk:st.x,xks:ks.x,work:s0.static.h-st.h,workDry:s0.static.h-dry.h,etaOverall:(s0.static.h-st.h)/Hs,etaDryOverall:(s0.static.h-dry.h)/Hs,Hs,line,dryLine,isentrope:[[s0.static.s,s0.static.h],[ks.s,ks.h]]};
+ return {h0:s0.static.h,s0:s0.static.s,hk:st.h,Tk:st.T,xk:st.x,xks:ks.x,work:s0.static.h-st.h,workDry:s0.static.h-dry.h,etaOverall:(s0.static.h-st.h)/Hs,etaDryOverall:(s0.static.h-dry.h)/Hs,Hs,last,line,dryLine,isentrope:[[s0.static.s,s0.static.h],[ks.s,ks.h]]};
 }

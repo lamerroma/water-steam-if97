@@ -39,7 +39,7 @@ function scientificPanel(kind){
    q=compareModels($('compare-mode').value,number('compare-a'),number('compare-b'));
    html=notes(q.notes)+q.models.map(z=>`<p><strong>${z.model}:</strong> ${escapeHTML(z.error||z.result?.state?.phase||'Насичення; фаза неоднозначна')}</p>`).join('')+`<table class="sat-table"><thead><tr><th>Властивість</th><th>IF97</th><th>IAPWS-95</th><th>Δ</th><th>Δ, %</th><th>Одиниця</th></tr></thead><tbody>${q.rows.map(r=>`<tr><td>${r.label}</td><td>${format(r.if97)}</td><td>${format(r.iapws95)}</td><td>${format(r.delta)}</td><td>${format(r.relative)}</td><td>${r.unit}</td></tr>`).join('')}</tbody></table>`;
   }
-  $('scientific-error').hidden=true;$('scientific-output').innerHTML=html+'<p><button id="scientific-csv">CSV розрахунку</button> <button id="scientific-json">JSON розрахунку</button></p>';
+  $('scientific-error').hidden=true;$('scientific-output').innerHTML=html+'<p><button id="scientific-csv">Експорт CSV</button> <button id="scientific-json">JSON розрахунку</button></p>';
   const inputs=()=>[...$('scientific-form').querySelectorAll('input,select')].filter(el=>!el.disabled).map(el=>[el.id,el.value]);
   $('scientific-csv').onclick=()=>downloadFile(learningCSV(q,inputs(),entries),'water-steam-'+kind+'.csv','text/csv;charset=utf-8');
   $('scientific-json').onclick=()=>downloadFile(JSON.stringify({format:'water-steam-calculation',version:1,module:kind,model:modelValue(),inputs:panelInputs(scientificForm),result:q},null,2),'water-steam-'+kind+'.json','application/json');

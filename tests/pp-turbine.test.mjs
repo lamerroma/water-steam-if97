@@ -93,23 +93,27 @@ test('Cooling tower: Merkel number grows with closer approach; operating-line ch
 import {ppsScheme} from '../src/pp-scheme.js';
 import {ppSchemeDiagramSVG,ppExergyChartSVG} from '../src/pp-scheme-svg.js';
 import {createTranslator} from '../src/i18n.js';
-const ppsK1000={template:'k1000',p0:5.88,x0:.995,pRh:1.2,Trh:523.15,pk:.004,power:1e6,etaHP:.82,etaLP:.85};
-const ppsK220={template:'k220',p0:4.32,x0:.995,pRh:.35,Trh:513.15,pk:.0035,power:2.2e5,etaHP:.82,etaLP:.85};
-const ppsK1000_1500={template:'k1000_1500',p0:5.88,x0:.995,pRh:1.13,Trh:523.15,pk:.004,power:1e6,etaHP:.84,etaLP:.86};
-const ppsAp1000={template:'ap1000',p0:5.66,x0:.9975,pRh:1.1,Trh:525.15,pk:.0045,power:1.117e6,etaHP:.85,etaLP:.87};
-const ppsK300={template:'k300',p0:23.5,T0:813.15,pRh:3.9,Trh:813.15,pk:.0034,power:3e5,etaHP:.84,etaLP:.88};
+const ppsK1000={template:'k1000',p0:5.88,x0:.995,pRh:.54,Trh:523.15,pk:.004,power:1e6,etaHP:.82,etaLP:.85};
+const ppsK220={template:'k220',p0:4.32,x0:.995,pRh:.3,dpRh:.1,Trh:514.15,pk:.0051,power:2.2e5,etaHP:.82,etaLP:.85};
+const ppsK1000_1500={template:'k1000_1500',p0:5.88,x0:.995,pRh:1.14,Trh:523.15,pk:.0039,power:1e6,etaHP:.84,etaLP:.86};
+const ppsAp1000={template:'ap1000',p0:5.66,x0:.9975,pRh:1.1,Trh:525.15,pk:.0045,power:1.2e6,etaHP:.85,etaLP:.87};
+const ppsK300={template:'k300',p0:23.5,T0:813.15,pRh:4,dpRh:.0875,Trh:813.15,pk:.0034,power:3e5,etaHP:.84,etaLP:.88};
 test('K-1000-60 scheme closes its energy balance and gives VVER-1000 scale numbers',()=>{
  const r=ppsScheme(ppsK1000);
  assert.ok(Math.abs(r.balance)<1e-6*r.qIn,'balance '+r.balance);
  assert.ok(r.eta>.33&&r.eta<.38,'eta '+r.eta);assert.ok(r.D0*3.6>5000&&r.D0*3.6<6200,'D0 '+r.D0);
  assert.ok(r.Q>2600e3&&r.Q<3100e3,'Q '+r.Q);assert.ok(r.TfeedOut-273.15>215&&r.TfeedOut-273.15<235);
- assert.ok(r.alphaRh>0&&r.sepWater>0);assert.ok(r.heaters.every(h=>h.alpha>=0));assert.equal(r.heaters.length,7);
+ assert.ok(r.alphaRh>0&&r.sepWater>0);assert.ok(r.heaters.every(h=>h.alpha>=0));assert.equal(r.heaters.length,8);
+ // Published: feedwater 220 °C with the reheater condensate pumped in after HP-7, moisture 8.0; 10.7; 14.5 %.
+ close(r.TfeedOut-273.15,220,1.5);assert.ok(r.gFeed<1);[.08,.107,.145].forEach((y,i)=>close(1-r.heaters[[0,1,3][i]].ext.x,y,.012));
 });
 test('K-300-240 scheme closes its balance with reheat',()=>{
  const r=ppsScheme(ppsK300);
  assert.ok(Math.abs(r.balance)<1e-6*r.qIn,'balance '+r.balance);
  assert.ok(r.eta>.44&&r.eta<.50,'eta '+r.eta);assert.ok(r.D0*3.6>800&&r.D0*3.6<950,'D0 '+r.D0);
- assert.ok(r.TfeedOut-273.15>260&&r.TfeedOut-273.15<285);assert.equal(r.alphaRh,0);
+ assert.ok(r.TfeedOut-273.15>268&&r.TfeedOut-273.15<278);assert.equal(r.alphaRh,0);
+ // Extraction temperatures of the published K-300-240-3 table, °C.
+ [349,293,422,366,276].forEach((t,i)=>close(r.heaters[i].ext.T-273.15,t,7));
  // Higher condenser pressure lowers efficiency.
  assert.ok(ppsScheme({...ppsK300,pk:.008}).eta<r.eta);
 });
@@ -117,7 +121,9 @@ test('Scheme rejects inconsistent pressures',()=>{
  assert.throws(()=>ppsScheme({...ppsK300,template:'x'}),/pp.error.template/);
  assert.throws(()=>ppsScheme({...ppsK300,p0:5}),/pp.error.schemeP0/);
  assert.throws(()=>ppsScheme({...ppsK300,pk:.03}),/pp.error.schemeOrder/);
- assert.throws(()=>ppsScheme({...ppsK1000,pRh:.5}),/pp.error.schemeReheat/);
+ assert.throws(()=>ppsScheme({...ppsK1000,pRh:.7}),/pp.error.schemeOrder/);
+ assert.throws(()=>ppsScheme({...ppsK300,pRh:1.6}),/pp.error.schemeReheat/);
+ assert.throws(()=>ppsScheme({...ppsK1000,dpExt:.6}),/pp.error.coefficient/);
  assert.throws(()=>ppsScheme({...ppsK300,power:0}),/pp.error.power/);
 });
 test('All five templates close First- and Second-Law exergy balances and render valid EN SVGs',()=>{
@@ -137,8 +143,10 @@ test('All five templates close First- and Second-Law exergy balances and render 
   assert.match(ppSchemeDiagramSVG(r,(k,p)=>ukTr.t(k,p)),/^<svg[^>]+viewBox/);
  }
  const k220=ppsScheme(ppsK220),ap=ppsScheme(ppsAp1000),m1500=ppsScheme(ppsK1000_1500);
- close(k220.TfeedOut-273.15,224.1,.5);assert.ok(k220.deaAboveRh&&k220.alphaRh1>0&&k220.alphaRh2>0);
- close(ap.TfeedOut-273.15,226.1,.5);assert.ok(ap.alphaRh1>0&&ap.alphaRh2>0);
+ close(k220.TfeedOut-273.15,225,1);// published 225 °C
+ assert.ok(k220.deaAboveRh&&k220.alphaRh1>0&&k220.alphaRh2>0);
+ close(ap.TfeedOut-273.15,226.7,1);// 440 °F
+ assert.ok(ap.alphaRh1>0&&ap.alphaRh2>0);
  assert.ok(m1500.alphaRh1>0&&m1500.alphaRh2>0&&m1500.eta>ppsScheme(ppsK1000).eta);
  // Escaping check on template title.
  const escaped=ppSchemeDiagramSVG(k220,k=>k.startsWith('pp.calc.')?'<X&Y>':enTr.t(k));

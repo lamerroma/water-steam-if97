@@ -13,7 +13,7 @@ const PANEL_SWEEP_COLORS={line:'#365e90',base:'#c0392b'};
 const PANEL_SWEEP_TYPICAL={
  'power-plant':{nozzle:['p1',1,8,'c1'],stage:['n',1500,4500,'etaU'],baumann:['pk',.003,.02,'xk'],hrsg:['ps',3,12,'etaHrsg'],combined:['ratio',6,20,'etaCC'],'steam-generator':['p2sg',5.5,7,'area'],
   'heating-graph':['tau3',80,110,'mixing'],'chp-turbine':['gt',0,90,'Ne'],condenser:['tw1',5,30,'pkCond'],'cooling-tower':['cta',15,30,'merkel'],
-  k1000:['kpk',.003,.012,'etaScheme'],k220:['v2pk',.003,.012,'etaScheme'],k1000_1500:['m1pk',.003,.012,'etaScheme'],ap1000:['apk',.003,.012,'etaScheme'],k300:['fpk',.003,.012,'etaScheme'],
+  k1000:['kpk',.003,.012,'etaScheme'],k220:['v2pk',.003,.012,'etaScheme'],k1000_1500:['m1pk',.003,.012,'etaScheme'],ap1000:['apk',.003,.012,'etaScheme'],k300:['fpk',.003,.007,'etaScheme'],
   'hph-design':['hphTtd',-2,-.5,'hphAtot'],'decay-heat':['dhTcool',24,720,'dhDtBoil'],pressurizer:['pzrDv',-5,8,'pzrPisen'],'water-chemistry':['chT',250,325,'chPht'],xenon:['xePhi0',5e12,6e13,'xeRhoPeak'],
   'natural-circ':['ncQ',20,140,'ncThot'],containment:['cntM1',100,350,'cntPtot'],hydroaccum:['haPrcs',.2,3,'haVinjTot'],samarium:['smPhi0',1e13,1e14,'smRhoMax']},
  channel:{'two-phase':['x',.02,.9,'alpha.smith'],boiling:['q',100,1500,'dT.jens-lottes'],chf:['x',0,.5,'dnbr'],channel:['G',1000,3000,'minDNBR'],'fuel-rod':['qLinear',10,45,'Tmax'],'coupled-pin':['pinQavg',300,1200,'maxTfuel'],'critical-flow':['cfT0',200,330,'hemG']}

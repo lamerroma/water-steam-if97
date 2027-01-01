@@ -1,6 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const {openUnits,closeUnits,openAppMenu,openTool}=require('./browser-tools.cjs');
 (async()=>{
+ // The Ukrainian page shows Ukrainian units, files keep the international ones.
+ const {ukrainianUnitCell}=await import('../src/unit-text.js');
  const name=process.env.BROWSER_NAME||'chromium',pw=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright');
  const browser=await pw[name].launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
  const dir=path.resolve('.release/steam97-p09/'+name);await fs.mkdir(dir,{recursive:true});
@@ -25,7 +27,7 @@ const {openUnits,closeUnits,openAppMenu,openTool}=require('./browser-tools.cjs')
   await page.selectOption('#state-spreadsheet-format',format);const [d]=await Promise.all([page.waitForEvent('download'),page.click('#state-spreadsheet-save')]);const file=path.join(dir,tag+'.'+format);await d.saveAs(file);report.files.push({file,format,checks:c});if(name==='chromium')await page.waitForTimeout(150);
  }}
  async function table(c){for(const key of ['mu','nu','diffusivity','sigma']){const row=page.locator('#results [data-property="'+key+'"]'),v=c.find(r=>r.prefix[1]===key&&r.column===2).value,u=c.find(r=>r.prefix[1]===key&&r.column===3).value;
-  assert.equal((await row.locator('td').nth(5).textContent()).trim(),u);const text=(await row.locator('td').nth(4).textContent()).trim().replace(/[Ее]/g,'e').replace(/\s/g,'').replace(',','.');assert.ok(Math.abs(Number(text)-v)<=1e-5*Math.abs(v),`${key}: ${text} vs ${v}`);
+  assert.equal((await row.locator('td').nth(5).textContent()).trim(),ukrainianUnitCell(u));const text=(await row.locator('td').nth(4).textContent()).trim().replace(/[Ее]/g,'e').replace(/\s/g,'').replace(',','.');assert.ok(Math.abs(Number(text)-v)<=1e-5*Math.abs(v),`${key}: ${text} vs ${v}`);
  }}
  try{
   await page.goto(process.env.CALCULATOR_URL||'http://127.0.0.1:8080/');await ready();report.buildId=await page.locator('#app-build-value').textContent();
@@ -43,7 +45,7 @@ const {openUnits,closeUnits,openAppMenu,openTool}=require('./browser-tools.cjs')
   }
   await select(['auto','auto','auto']);await openTool(page,'flow');await page.fill('#flow-rho','1000');await page.fill('#flow-viscosity','0.001');await page.click('#flow-calculate');assert.equal(await page.locator('#flow-error').isHidden(),true);
   const flowNu=page.locator('#flow-results tbody tr').filter({hasText:'Кінематична'});assert.ok((await flowNu.locator('td').nth(1).textContent()).includes('Е'));
-  await select(['uPas','mm2s','auto']);assert.equal(await flowNu.locator('td').nth(1).textContent(),'1');assert.equal(await flowNu.locator('td').nth(2).textContent(),'mm²/s');await select(['auto','auto','auto']);assert.equal(await flowNu.locator('td').nth(2).textContent(),'м²/с');
+  await select(['uPas','mm2s','auto']);assert.equal(await flowNu.locator('td').nth(1).textContent(),'1');assert.equal(await flowNu.locator('td').nth(2).textContent(),'мм²/с');await select(['auto','auto','auto']);assert.equal(await flowNu.locator('td').nth(2).textContent(),'м²/с');
   await openTool(page,'general');report.groups.push('Ukrainian scientific exponent in small transport table values and reversible preference changes');
   report.groups.push('Both models: all selectable transport units, SI/English overrides, actual four-format downloads, JSON persistence and reload');
   await page.selectOption('#language-select','en');assert.equal(await page.locator('#preferred-surfaceTension option[value=auto]').textContent(),'By unit system');

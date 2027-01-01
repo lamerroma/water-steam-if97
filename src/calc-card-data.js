@@ -3,6 +3,9 @@ import {ppkCondenser,ppkPsat} from './pp-condenser.js';
 import {chSaturation,chDittusBoelter,chWallSuperheat,chChen} from './channel-th.js';
 import {CARD_K,cardSym} from './calc-card.js';
 import {CARDS_NUCLEAR} from './calc-card-nuclear.js';
+import {CARDS_CHANNEL} from './calc-card-channel.js';
+import {CARDS_TURBINE} from './calc-card-turbine.js';
+import {CARDS_SCHEME} from './calc-card-scheme.js';
 // Reference cards of individual calculations. Numbers come from the same model functions
 // as the results; nameplate data and validity ranges carry their source in the card.
 // Nameplate data. PGV-1000M: N. Trunov et al. (OKB Gidropress), 5th CNS International
@@ -111,7 +114,7 @@ const CARD_BOILING={
  assumptions:['card.boil.a.regime','card.boil.a.chf'],
  sources:['card.boil.src.DB','card.boil.src.JL','card.boil.src.Thom','card.boil.src.range','card.boil.src.Chen','card.boil.src.Edelstein','card.boil.src.typ','card.src.if97']
 };
-export const CALC_CARDS={'power-plant':{'steam-generator':CARD_STEAM_GENERATOR,condenser:CARD_CONDENSER,...CARDS_NUCLEAR},channel:{boiling:CARD_BOILING}};
+export const CALC_CARDS={'power-plant':{'steam-generator':CARD_STEAM_GENERATOR,condenser:CARD_CONDENSER,...CARDS_TURBINE,...CARDS_SCHEME,...CARDS_NUCLEAR},channel:{boiling:CARD_BOILING,...CARDS_CHANNEL}};
 export function calcCardFor(action,calc){return CALC_CARDS[action]?.[calc]||null;}
 // Symbols of the card plus the panel inputs, which the comparison also shows.
 export function calcCardValues(card,inputs){return {...card.values(inputs),inputs};}

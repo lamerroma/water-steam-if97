@@ -1,4 +1,5 @@
 import {createTranslator} from './i18n.js';
+import {ukrainianUnitText,ukrainianUnitCell} from './unit-text.js';
 
 // LOCALIZATION_CATALOGS is embedded in the PWA bundle by build.mjs.
 let preferredLanguage='uk';
@@ -9,6 +10,13 @@ globalThis.LOCALIZATION_CATALOGS=LOCALIZATION_CATALOGS;
 const originalTexts=new WeakMap(),originalAttributes=new WeakMap();
 const localizedAttributes=['title','aria-label','placeholder','alt'];
 const ignoredSelector='script,style,textarea,[data-i18n-ignore]';
+// Formula code, typed text and canonical tables keep the notation they are entered in.
+const unitIgnoredSelector='script,style,textarea,code,pre,math,[data-unit-ignore]';
+const uiUnitText=text=>uiTranslator.language==='uk'?ukrainianUnitText(text):text;
+function unitNodeText(parent,text){
+ if(uiTranslator.language!=='uk'||parent.closest(unitIgnoredSelector))return text;
+ return parent.matches('option,td:last-child')?ukrainianUnitCell(text):ukrainianUnitText(text);
+}
 
 function translateElement(element){
  if(element.matches(ignoredSelector)||element.closest('[data-i18n-ignore]'))return;
@@ -19,19 +27,26 @@ function translateElement(element){
   const current=element.getAttribute(attribute);if(current==null)continue;
   const previous=records.get(attribute);
   const source=previous&&previous.last===current?previous.source:current;
-  const translated=uiTranslator.text(source);records.set(attribute,{source,last:translated});
+  const translated=uiUnitText(uiTranslator.text(source));records.set(attribute,{source,last:translated});
   if(current!==translated)element.setAttribute(attribute,translated);
  }
  // Options without an explicit value would otherwise change their calculation key.
  if(element.tagName==='OPTION'&&!element.hasAttribute('value'))element.value=element.textContent;
 }
 function translateNode(node){
- const parent=node.parentElement;if(!parent||parent.closest(ignoredSelector))return;
+ const parent=node.parentElement;if(!parent)return;
+ const ignored=!!parent.closest(ignoredSelector);
+ if(ignored&&parent.closest('script,style,textarea'))return;
  const current=node.nodeValue,previous=originalTexts.get(node);
  const source=previous&&previous.last===current?previous.source:current;
- const key=parent.getAttribute('data-i18n');
- const translated=key?uiTranslator.t(key):uiTranslator.text(source);originalTexts.set(node,{source,last:translated});
- if(translated!==current)node.nodeValue=translated;
+ const key=ignored?null:parent.getAttribute('data-i18n');
+ const translated=unitNodeText(parent,ignored?source:key?uiTranslator.t(key):uiTranslator.text(source));
+ if(ignored&&translated===current&&!previous)return;
+ originalTexts.set(node,{source,last:translated});
+ if(translated===current)return;
+ // An option without an explicit value must keep its calculation key.
+ if(parent.tagName==='OPTION'&&!parent.hasAttribute('value'))parent.value=parent.textContent;
+ node.nodeValue=translated;
 }
 function translateUI(root=document.documentElement){
  if(root.nodeType===3){translateNode(root);return;}

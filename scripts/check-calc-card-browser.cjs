@@ -1,13 +1,15 @@
-// Browser check of the reference cards (heat exchangers, boiling in a channel, nuclear safety and water chemistry):
+// Browser check of the reference cards of every calculation in both panels:
 // symbols before and numbers after the calculation, local units, limits, language,
 // keyboard jump, dark theme and mobile layout. The parts run at the same time.
 const playwright=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright'),name=process.env.BROWSER_NAME||'chromium',assert=require('node:assert/strict');
 const {openTool}=require('./browser-tools.cjs'),url=process.env.CALCULATOR_URL||'http://localhost:8080/',shots=process.env.CALC_CARD_EVIDENCE;
-const CARDS=[['power-plant','pp','steam-generator'],['power-plant','pp','condenser'],['channel','ch','boiling'],...['decay-heat','pressurizer','water-chemistry','xenon','natural-circ','containment','hydroaccum','samarium'].map(c=>['power-plant','pp',c])],RAW=/\b(?:card|pp|ch|ux)\.[a-z][\w.-]*/i;
+const PANELS={'power-plant':['pp',['steam-generator','condenser','nozzle','stage','baumann','hrsg','combined','heating-graph','chp-turbine','cooling-tower','hph-design','k1000','k220','k1000_1500','ap1000','k300','decay-heat','pressurizer','water-chemistry','xenon','natural-circ','containment','hydroaccum','samarium']],channel:['ch',['boiling','two-phase','chf','channel','fuel-rod','coupled-pin','critical-flow']]};
+const CARDS=Object.entries(PANELS).flatMap(([action,[id,list]])=>list.map(calc=>[action,id,calc])),RAW=/\b(?:card|pp|ch|ux)\.[a-z][\w.-]*/i;
 const text=(p,id)=>p.$eval(`#${id}-card`,e=>e.textContent.replace(/\s+/g,' ')),maths=(p,id)=>p.locator(`#${id}-card .calc-card-steps math`).count(),steps=(p,id)=>p.locator(`#${id}-card .calc-card-steps li`).count();
 const openAll=(p,id)=>p.$$eval(`#${id}-card details`,d=>d.forEach(x=>x.open=true));
 async function everyCard(p,language){
  if(language==='en')await p.selectOption('#language-select','en');
+ for(const [action,[id,list]] of Object.entries(PANELS)){await openTool(p,action);assert.deepEqual((await p.$$eval(`#${id}-calc option`,o=>o.map(x=>x.value))).sort(),[...list].sort());}
  for(const [action,id,calc] of CARDS){
   await openTool(p,action);await p.selectOption(`#${id}-calc`,calc);assert.equal(await p.locator(`#${id}-card`).isVisible(),true,calc);assert.equal(await p.locator(`#${id}-formula`).isHidden(),true);
   const before=await maths(p,id);assert.ok(before>=6);assert.equal(before,await steps(p,id),calc);assert.equal(await p.locator(`#${id}-card .calc-card-badge`).count(),0);
@@ -21,8 +23,7 @@ async function everyCard(p,language){
 const parts={
  uk:p=>everyCard(p,'uk'),en:p=>everyCard(p,'en'),
  async behaviour(p){
-  await openTool(p,'power-plant');await p.selectOption('#pp-calc','nozzle');assert.equal(await p.locator('#pp-card').isHidden(),true);assert.equal(await p.locator('#pp-formula').isVisible(),true);assert.equal(await p.locator('#pp-to-card').isHidden(),true);
-  await p.selectOption('#pp-calc','condenser');await p.click('#pp-presets button');assert.match(await text(p,'pp'),/3,93\d*\s*кПа/);
+  await openTool(p,'power-plant');await p.selectOption('#pp-calc','condenser');await p.click('#pp-presets button');assert.match(await text(p,'pp'),/3,93\d*\s*кПа/);
   // The jump moves the view and the focus; an edit removes stale numbers but keeps open sections.
   await p.click('#pp-to-card');assert.equal(await p.evaluate(()=>document.activeElement.id),'pp-card');await p.locator('[data-card-section=sources] summary').click();
   const n=await maths(p,'pp');await p.fill('#pp-tw1','25');assert.equal(await maths(p,'pp'),n/2);assert.equal(await p.locator('[data-card-section=sources]').evaluate(e=>e.open),true);

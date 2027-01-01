@@ -98,17 +98,17 @@ export const TOOL_CATALOG={
     "legacy": 17
   },
   "steam-system": {
-    "status": "provisional",
+    "status": "engineering",
     "aliases": "пара паропровід конденсат конденсатовідвідник клапан kv cv діафрагма сопло витікання сепаратор сухість повітря котел ккд вартість пари окупність steam pipe sizing condensate trap valve orifice leak separator dryness boiler efficiency cost payback tlv",
     "legacy": null
   },
   "power-plant": {
-    "status": "provisional",
+    "status": "engineering",
     "aliases": "турбіна сопло лаваля критичний тиск ступінь трикутники швидкостей u/cf лопатки ккд вологість баумана енергоблок тес аес пгу парогазова котел-утилізатор піч-точка t-q парогенератор ввер реактор пг тец теплофікація температурний графік тепломережа конденсатор вакуум градирня меркеля теплова схема регенерація підігрівачі пвд 3-зонний пнд деаератор спп к-1000 к-300 к-220-44 ввер-440 к-1000-60/1500 ap1000 ексергія грассман база залишкове тепловиділення ans-5.1 way-wigner басейн витримки закипання компенсатор тиску кт водно-хімічний режим ph борна кислота ксенон йодна яма самарій sm-149 природна циркуляція гермооболонка loca спринклер саоз гідроємність гє turbine nozzle laval critical pressure stage velocity triangles blade efficiency moisture baumann power plant combined cycle hrsg pinch steam generator chp district heating condenser cooling tower merkel thermal scheme feedwater heaters deaerator exergy grassmann baseline vver-440 vver-1000 decay heat spent fuel pool boil-off pressurizer water chemistry boric acid ph xenon iodine samarium natural circulation containment accumulator sit hydroaccumulator hph desuperheater",
     "legacy": null
   },
   "channel": {
-    "status": "provisional",
+    "status": "engineering",
     "aliases": "двофазний потік паровміст об'ємний паровміст втрати тиску локхарт мартінеллі фрідель кипіння чен том єнс лоттес криза теплообміну ктп dnbr запас ввер аес реактор твел uo2 e110 2d осьовий профіль база безруков астахов w-3 tong saha-zuber levy критична течія moody henry-fauske loca розрив канал парогенератор two-phase void fraction pressure drop lockhart martinelli friedel boiling chen thom jens lottes critical heat flux chf biasi bezrukov w-3 tong saha-zuber levy zuber fuel rod uo2 coupled pin baseline critical flow choked flow moody henry-fauske loca reactor channel",
     "legacy": null
   },

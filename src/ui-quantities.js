@@ -32,7 +32,7 @@ export function uiPreferredUnit(group,prefs){
  return prefs[group]==='auto'?undefined:prefs[group];
 }
 export function uiUnitFromLabel(text){
- const cleaned=String(text).replace(/\s*(?:\(абс\.\)|\(abs\)|\(absolute\)|abs|абс\.)/g,'').replace(/МПа/g,'MPa').replace(/кПа/g,'kPa').replace(/Па/g,'Pa').replace(/МВт/g,'MW').replace(/кВт/g,'kW').replace(/Вт/g,'W').replace(/кДж/g,'kJ').replace(/Дж/g,'J').replace(/кг/g,'kg').replace(/год/g,'h').replace(/м³/g,'m³').replace(/мм/g,'mm').replace(/см/g,'cm').replace(/м/g,'m').replace(/с/g,'s').replace(/бар/g,'bar').replace(/Н/g,'N').replace(/m2\/s/g,'m²/s').replace(/·/g,' ').replace(/\s+/g,' ').trim();
+ const cleaned=String(text).replace(/\s*(?:\(абс\.\)|\(abs\)|\(absolute\)|abs|абс\.)/g,'').replace(/мкПа/g,'μPa').replace(/МПа/g,'MPa').replace(/кПа/g,'kPa').replace(/Па/g,'Pa').replace(/МВт/g,'MW').replace(/кВт/g,'kW').replace(/Вт/g,'W').replace(/кДж/g,'kJ').replace(/Дж/g,'J').replace(/кг/g,'kg').replace(/год/g,'h').replace(/м³/g,'m³').replace(/мм/g,'mm').replace(/см/g,'cm').replace(/м/g,'m').replace(/с/g,'s').replace(/бар/g,'bar').replace(/Н/g,'N').replace(/m2\/s/g,'m²/s').replace(/·/g,' ').replace(/\s+/g,' ').trim();
  for(const [group,units] of Object.entries(UI_UNIT_GROUPS))for(const [unit,[label]] of Object.entries(units))if(unit!=='auto'&&label.replace(/·/g,' ')===cleaned)return {group,unit};return null;
 }
 export function uiDisplayQuantity(value,unit,prefs,{difference=false}={}){

@@ -26,11 +26,11 @@ function near(a,b,relTol,absTol=1e-12){
 // 1. Thermal schemes: mass, 1st law, 2nd law exergy closure, Carnot bound across parameter sweeps.
 {
  const configs=[
-  {template:'k1000',p0:6.28,x0:.995,pRh:1.1,Trh:523.15,pk:.004,power:1e6},
-  {template:'k220',p0:4.31,x0:.995,pRh:.35,Trh:513.15,pk:.0035,power:2.2e5},
-  {template:'k1000_1500',p0:5.88,x0:.995,pRh:1.15,Trh:523.15,pk:.004,power:1e6},
+  {template:'k1000',p0:6.28,x0:.995,pRh:.54,Trh:523.15,pk:.004,power:1e6},
+  {template:'k220',p0:4.31,x0:.995,pRh:.3,dpRh:.1,Trh:514.15,pk:.0035,power:2.2e5},
+  {template:'k1000_1500',p0:5.88,x0:.995,pRh:1.14,Trh:523.15,pk:.004,power:1e6},
   {template:'ap1000',p0:5.62,x0:.997,pRh:1.1,Trh:523.15,pk:.0045,power:1.15e6},
-  {template:'k300',p0:23.5,T0:813.15,pRh:3.6,Trh:813.15,pk:.0035,power:3e5}
+  {template:'k300',p0:23.5,T0:813.15,pRh:4,dpRh:.0875,Trh:813.15,pk:.0035,power:3e5}
  ];
  let maxEnergyErr=0,maxExergyErr=0,allNonNeg=true,allCarnot=true,runs=0;
  const bad=[];
@@ -251,7 +251,7 @@ function near(a,b,relTol,absTol=1e-12){
   ()=>ppnSamarium({phi0:1e14,powerFinalPct:50,sigmaSm4:4.1,sfSa:.6,hours:500}),
   ()=>ppnContainment({Vc:60000,m1:100,p1:15.7,T1:578.15,mSpray:0}),
   ()=>ppnNaturalCirc({Qcore:0.5}),
-  ()=>ppsScheme({template:'k1000',p0:6.28,x0:.995,pRh:1.1,Trh:523.15,pk:.004,power:1e6,ttd:0})
+  ()=>ppsScheme({template:'k1000',p0:6.28,x0:.995,pRh:.54,Trh:523.15,pk:.004,power:1e6,ttd:0})
  ];
  const bad=[];
  for(let i=0;i<cases.length;i++){

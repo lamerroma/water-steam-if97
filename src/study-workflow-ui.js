@@ -1,3 +1,4 @@
+import {SNAPSHOT_REPORT_PANELS} from './study-report.js';
 import {comparisonSourceState} from './state-comparison.js';
 import {studyReadiness} from './study-workflow.js';
 function workflowStates(){
@@ -16,7 +17,7 @@ function workflowAddHistory(event){
 }
 function workflowTargets(){return {plot:{turbine:'process-plot',flash:'process-plot',engineering:'eng-plot',cycles:'cycle-chart',exchanger:'hx-chart'}[activeSection],export:{turbine:'process-csv',flash:'process-csv',engineering:'eng-export',flow:'flow-csv',cycles:'learn-csv',exchanger:'hx-csv'}[activeSection]};}
 function workflowResultActions(force=false){
- const form=panelForm(),eligible=['turbine','flash','engineering','flow','cycles','exchanger'].includes(activeSection);
+ const form=panelForm(),snapshot=SNAPSHOT_REPORT_PANELS.includes(activeSection),eligible=snapshot||['turbine','flash','engineering','flow','cycles','exchanger'].includes(activeSection);
  if(!eligible||!form){$('ui-result-actions')?.remove();return;}if($('ui-result-actions')&&!force)return;uiRestoreWorkflowButtons();$('ui-result-actions')?.remove();
  const ready=form.dataset.calculated==='true',bar=document.createElement('div');bar.id='ui-result-actions';bar.className='ui-result-actions';bar.dataset.i18nIgnore='';bar.dataset.ready=String(ready);
  const state=document.createElement('p');state.id='workflow-result-state';state.setAttribute('role','status');state.textContent=uiTranslator.t(ready?'workflow.ready':form.dataset.workflowTouched?'workflow.stale':'workflow.empty');bar.append(state);
@@ -27,7 +28,7 @@ function workflowResultActions(force=false){
  const report=add('workflow.toReport',captureStudyCalculation,!ready,'workflow-report',nativeReport);report.classList.add('ui-secondary-action');
  // Keep the original buttons and handlers, removing duplicate controls from the result.
  if(targets.plot&&$(targets.plot)){const native=$(targets.plot);add('workflow.toDiagram',()=>{if(native.tagName==='CANVAS'){native.tabIndex=0;native.scrollIntoView({block:'center'});native.focus({preventScroll:true});}else native.click();},!ready||native.disabled,'workflow-diagram',native.tagName==='BUTTON'?native:null);}
- if(targets.export&&$(targets.export))add('workflow.export',()=>$(targets.export)?.click(),!ready||$(targets.export).disabled,'workflow-export',$(targets.export));else if(workflowStates().length||activeSection==='exchanger')add('workflow.export',workflowExportCSV,!ready,'workflow-export');
+ if(targets.export&&$(targets.export))add('workflow.export',()=>$(targets.export)?.click(),!ready||$(targets.export).disabled,'workflow-export',$(targets.export));else if(!snapshot&&(workflowStates().length||activeSection==='exchanger'))add('workflow.export',workflowExportCSV,!ready,'workflow-export');
  add('calculator.openReport',showStudyReport,false,'workflow-open-report');const status=document.createElement('span');status.id='ui-report-status';status.setAttribute('role','status');bar.append(actions,status);form.after(bar);
 }
 function workflowCalculatorStatus(ready,edited){const node=$('workflow-calculator-status');if(node){if(ready)node.dataset.edited='false';else if(edited!==undefined)node.dataset.edited=String(edited);node.dataset.ready=String(ready);node.textContent=uiTranslator.t(ready?'workflow.ready':node.dataset.edited==='true'?'workflow.stale':'workflow.empty');}}
